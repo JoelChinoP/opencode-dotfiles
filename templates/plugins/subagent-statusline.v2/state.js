@@ -1,7 +1,7 @@
 export const states = {
-  permission: { label: "Awaiting permission", tone: "warning", active: true, order: 0 },
-  question: { label: "Awaiting response", tone: "warning", active: true, order: 0 },
-  running: { label: "Running", tone: "info", active: true, order: 1 },
+  running: { label: "Running", tone: "info", active: true, order: 0 },
+  permission: { label: "Awaiting permission", tone: "warning", active: true, order: 1 },
+  question: { label: "Awaiting response", tone: "warning", active: true, order: 1 },
   failed: { label: "Failed", tone: "error", active: false, order: 2 },
   interrupted: { label: "Interrupted", tone: "warning", active: false, order: 3 },
   idle: { label: "Idle", tone: null, active: false, order: 4 },

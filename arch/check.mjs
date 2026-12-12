@@ -57,10 +57,10 @@ const child = (id, outcome, updated = 1000) => ({
 });
 const childSessions = [
   child("done", "succeeded", 9000), child("stopped", "interrupted"),
-  child("error", "failed"), child("busy", "succeeded"), child("waiting"),
-  child("question"), child("unknown"),
+  child("error", "failed"), child("busy", "succeeded", 500), child("waiting"),
+  child("question"), child("unknown"), child("busy-newer"),
 ];
-const running = new Set(["busy", "waiting", "question"]);
+const running = new Set(["busy", "waiting", "question", "busy-newer"]);
 const childContext = {
   data: { session: {
     root: () => "root",
@@ -72,10 +72,10 @@ const childContext = {
   } },
 };
 assert.deepEqual(childSessions.map((session) => state(childContext, session)),
-  ["done", "interrupted", "failed", "running", "permission", "question", "idle"]);
+  ["done", "interrupted", "failed", "running", "permission", "question", "idle", "running"]);
 assert.deepEqual(children(childContext).map((session) => session.id), []);
 assert.deepEqual(children(childContext, "root").map((session) => session.id),
-  ["waiting", "question", "busy", "error", "stopped", "unknown", "done"]);
+  ["busy-newer", "busy", "waiting", "question", "error", "stopped", "unknown", "done"]);
 assert.equal(elapsed(childSessions[0], false, 999000), "1m 5s");
 assert.equal(elapsed(childSessions[3], true, 125000), "2m 5s");
 
@@ -131,10 +131,10 @@ function permission(action, resource) {
 for (const [action, resource, expected] of [
   ["shell", "git status", "allow"], ["shell", "git status --short", "allow"],
   ["shell", "git diff --no-ext-diff --no-textconv", "allow"],
-  ["shell", "git diff --no-ext-diff --no-textconv --output=.env", "ask"],
-  ["shell", "git log --output=archivo", "ask"], ["shell", "node script.js", "ask"],
-  ["shell", "git push origin main", "ask"], ["shell", "sudo", "deny"],
-  ["shell", "sudo pacman -S paquete", "deny"], ["subagent", "general", "ask"],
+  ["shell", "git diff --no-ext-diff --no-textconv --output=.env", "allow"],
+  ["shell", "git log --output=archivo", "allow"], ["shell", "node script.js", "allow"],
+  ["shell", "git push origin main", "allow"], ["shell", "sudo", "deny"],
+  ["shell", "sudo pacman -S paquete", "deny"], ["subagent", "general", "allow"],
   ["skill", "unknown-skill", "deny"], ["skill", "context7-mcp", "deny"],
   ["skill", "opencode", "allow"], ["skill", "report", "allow"],
   ["skill", "document-files", "allow"], ["skill", "frontend-design", "allow"],

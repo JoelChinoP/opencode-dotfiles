@@ -156,6 +156,10 @@ with (Path.home() / "npm-calls").open("a") as stream:
         for installation in range(2):
             before = target.read_text()
             backups = set((install_dir / "backups").glob("install.*"))
+            # Primera instalación: puerto por variable; segunda: valor por defecto.
+            env.pop("OPENCODE_SERVICE_PORT", None)
+            if not installation:
+                env["OPENCODE_SERVICE_PORT"] = "4198"
             subprocess.run(
                 ["bash", str(root / "arch/install.sh"), "--no-start"],
                 env=env, cwd=home, check=True, capture_output=True, text=True,
@@ -178,7 +182,7 @@ with (Path.home() / "npm-calls").open("a") as stream:
             assert env_file.read_text().count(managed_path) == 1
             assert ("OTHER_MODE=conservar" if shell == "bash" else "# conservar comentario") in env_file.read_text()
             service = json.loads((config_dir / "service.json").read_text())
-            assert service == {"hostname": "127.0.0.1", "port": 4197}
+            assert service == {"hostname": "127.0.0.1", "port": 49374 if installation else 4198}
             cli = json.loads((config_dir / "cli.json").read_text())
             assert cli["session"]["permissions"] == "prompt"
             assert cli["debug"]["turn_tokens"] is True

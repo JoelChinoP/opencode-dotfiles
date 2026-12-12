@@ -32,6 +32,9 @@ done
 config_home="${XDG_CONFIG_HOME:-$HOME/.config}"
 data_home="${XDG_DATA_HOME:-$HOME/.local/share}"
 config_dir="$config_home/opencode"
+# Puerto fijo (49374 es el predeterminado de V2 en Linux) para proxies como `tailscale serve`.
+service_port="${OPENCODE_SERVICE_PORT:-49374}"
+[[ $service_port =~ ^[1-9][0-9]{0,4}$ ]] && ((service_port <= 65535)) || { echo 'OPENCODE_SERVICE_PORT debe ser un puerto entre 1 y 65535.' >&2; exit 1; }
 install_dir="$data_home/opencode-dotfiles-v2"
 [[ $config_home == /* && $data_home == /* ]] || { echo 'Las rutas XDG deben ser absolutas.' >&2; exit 1; }
 mkdir -p "$config_home" "$install_dir/bin" "$install_dir/backups" "$install_dir/tools"
@@ -164,7 +167,7 @@ cp -R "$root/templates/plugins" "$root/templates/skills" "$stage/"
 printf 'lite\n' > "$stage/.ponytail-active"
 # La conexión al servicio pertenece al runtime, no al perfil de agentes.
 if [[ -f $config_dir/service.json ]]; then cp "$config_dir/service.json" "$stage/"; fi
-python -I - "$stage" "$engram" "$config_dir" <<'PY'
+python -I - "$stage" "$engram" "$config_dir" "$service_port" <<'PY'
 import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 path = root / "opencode.jsonc"
@@ -176,6 +179,7 @@ path.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n")
 path = root / "service.json"
 service = json.loads(path.read_text()) if path.exists() else {}
 service["hostname"] = "127.0.0.1"
+service["port"] = int(sys.argv[4])
 path.write_text(json.dumps(service, indent=2) + "\n")
 PY
 

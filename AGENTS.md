@@ -25,8 +25,8 @@
 - Engram usa el binario 3.6.1 y la política local V2 sin captura automática.
   Al actualizar su versión, verifica checksums, migración en copia y contratos MCP.
 - Deja plantillas sin credenciales ni rutas personales: `arch/install.sh` escribe
-  en el staging las rutas absolutas de Engram y skills y fuerza loopback en
-  `service.json` antes de validar y reemplazar el perfil global. El instalador
+  en el staging las rutas absolutas de Engram y skills y fuerza loopback y puerto fijo
+  (`OPENCODE_SERVICE_PORT`, 49374 por defecto) en `service.json` antes de validar y reemplazar el perfil global. El instalador
   **reemplaza**, no fusiona, y respalda el perfil anterior y la base Engram.
 - Si modificas una skill, actualiza su `content_sha256` en
   `templates/skills-lock.json`; Playwright CLI también tiene un lock npm en

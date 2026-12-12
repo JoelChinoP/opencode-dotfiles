@@ -71,7 +71,6 @@
     }
   },
   "permissions": [
-    { "action": "shell", "resource": "*", "effect": "ask" },
     { "action": "shell", "resource": "pwd", "effect": "allow" },
     { "action": "shell", "resource": "git status *", "effect": "allow" },
     { "action": "shell", "resource": "git ls-files", "effect": "allow" },
@@ -79,7 +78,6 @@
     { "action": "shell", "resource": "git diff --no-ext-diff --no-textconv --stat", "effect": "allow" },
     { "action": "shell", "resource": "git log -5 --oneline", "effect": "allow" },
     { "action": "shell", "resource": "sudo *", "effect": "deny" },
-    { "action": "subagent", "resource": "*", "effect": "ask" },
     { "action": "skill", "resource": "*", "effect": "deny" },
     { "action": "skill", "resource": "opencode", "effect": "allow" },
     { "action": "skill", "resource": "report", "effect": "allow" },

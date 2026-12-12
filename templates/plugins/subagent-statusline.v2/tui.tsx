@@ -21,8 +21,8 @@ function Row(props) {
   });
 
   return (
-    <box flexDirection="column" marginTop={1}>
-      <text fg={context.theme.text.base} maxHeight={2} wrapMode="word" onMouseUp={open}>
+    <box flexDirection="column" marginTop={1} onMouseUp={open}>
+      <text fg={context.theme.text.base} maxHeight={2} wrapMode="word">
         <b>{title(props.session)}</b>
       </text>
       <box flexDirection="row" justifyContent="space-between">
@@ -58,7 +58,7 @@ function Sidebar(props) {
           {(session) => <Row context={context} session={session} now={now()} />}
         </For>
         <Show when={sessions().length > MAX_ROWS}>
-          <text fg={context.theme.text.muted}>{`+${sessions().length - MAX_ROWS} more in picker`}</text>
+          <text marginTop={1} fg={context.theme.text.muted}>{`+${sessions().length - MAX_ROWS} more in picker`}</text>
         </Show>
         <text marginTop={1} fg={context.theme.text.base}
           onMouseUp={() => context.keymap.dispatch("session.child.first")}>

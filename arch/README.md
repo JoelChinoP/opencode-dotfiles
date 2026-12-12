@@ -84,7 +84,7 @@ El script realiza, en orden:
 3. Instala Playwright, Modern Web Guidance y PptxGenJS fijados fuera del npm
    global; publica los wrappers `playwright-cli`, `modern-web-guidance` y `slides-node`.
 4. Prepara plantillas, plugins y skills en un directorio temporal del mismo
-   filesystem; fija `hostname: 127.0.0.1`.
+   filesystem; fija `hostname: 127.0.0.1` y `port` (`OPENCODE_SERVICE_PORT`, 49374 por defecto).
 5. Valida JSON, skills, licencias/procedencia, paquetes, permisos, binarios y
    pruebas locales antes del reemplazo.
 6. Respalda la base Engram con SQLite Backup API (incluye datos en WAL) y copia el
@@ -106,8 +106,11 @@ bootstrap independiente.
 
 **Es un reemplazo, no un merge.** El respaldo conserva todos los ajustes previos,
 incluidos modelos/proveedores personalizados, skills, comandos y plugins.
-`service.json` conserva puerto, autenticación y demás ajustes, excepto el hostname,
-que se fija en `127.0.0.1`. No se configura una contraseña manual: OpenCode gestiona
+`service.json` conserva autenticación y demás ajustes, excepto el hostname, que se
+fija en `127.0.0.1`, y el puerto, que se fija en `OPENCODE_SERVICE_PORT` (49374 por
+defecto, el predeterminado de V2 en Linux). Fijarlo mantiene el destino de un proxy
+como `tailscale serve --bg 49374` aunque cambie ese valor por defecto. Cambiar el puerto
+requiere `opencode service restart` si se instala con `--no-start`. No se configura una contraseña manual: OpenCode gestiona
 su credencial interna y el cliente local la descubre automáticamente. La autenticación y las
 sesiones de OpenCode almacenadas fuera de la configuración no se borran.
 
@@ -240,21 +243,11 @@ el uso normal de la TUI por SSH.
 ### Permisos por proyecto
 
 El perfil global usa `session.permissions: prompt` en `cli.json`. `Ctrl+P` permite
-cambiar el modo de la TUI, pero ese ajuste es global, no por proyecto. Para
-autorizar una operación habitual solo en un proyecto, usa «Allow always» en su
-solicitud de permiso o declara reglas acotadas en su `opencode.jsonc`, por ejemplo:
-
-```json
-{
-  "$schema": "https://opencode.ai/config.json",
-  "permissions": [
-    { "action": "shell", "resource": "npm test", "effect": "allow" }
-  ]
-}
-```
-
-El resto de comandos sigue sujeto a las reglas globales. No se añade una
-autorización general de shell a todos los proyectos.
+cambiar el modo de la TUI, pero ese ajuste es global, no por proyecto, y solo
+responde las solicitudes de la sesión que la TUI tiene abierta. Las reglas
+globales no piden autorización para shell ni subagentes; `sudo` sigue denegado.
+Un proyecto puede volver a pedirla con reglas propias en su `opencode.jsonc`: se
+añaden después de las globales y gana la última regla que coincide.
 
 ### Ponytail y PONYTAIL_DEFAULT_MODE
 

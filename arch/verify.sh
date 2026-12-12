@@ -28,8 +28,7 @@ expected_skill_source = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.P
 assert config["skills"] == [str(expected_skill_source)]
 rules = config["permissions"]
 for action, resource, effect in (
-    ("shell", "*", "ask"), ("shell", "sudo *", "deny"),
-    ("subagent", "*", "ask"), ("read", "node_modules/*", "ask"),
+    ("shell", "sudo *", "deny"), ("read", "node_modules/*", "ask"),
     ("read", "*/node_modules/*", "ask"),
     ("engram_mem_save_prompt", "*", "deny"), ("engram_mem_capture_passive", "*", "deny"),
 ):
@@ -49,7 +48,9 @@ cli = json.loads((root / "cli.json").read_text())
 assert cli["session"]["permissions"] == "prompt"
 turn_tokens = cli.get("debug", {}).get("turn_tokens", False)
 assert isinstance(turn_tokens, bool) or turn_tokens == "verbose", "debug.turn_tokens debe ser boolean o verbose"
-assert json.loads((root / "service.json").read_text())["hostname"] == "127.0.0.1"
+service = json.loads((root / "service.json").read_text())
+assert service["hostname"] == "127.0.0.1"
+assert type(service.get("port")) is int and 0 < service["port"] <= 65535, "service.json necesita un puerto fijo"
 for entry in ("./plugins/subagent-statusline.v2", "./plugins/open-editor", "./plugins/image-preview"):
     assert entry in cli["plugins"], entry
     plugin = root / entry

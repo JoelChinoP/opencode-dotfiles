@@ -91,10 +91,11 @@ VS Code estable para Linux (`Code/User/globalStorage/storage.json`).
 
 ## Permisos y contexto
 
-- Confirmaciones TUI en `prompt`; shell pide autorización salvo inspecciones Git
-  acotadas. Los comandos de test/build se autorizan por proyecto mediante
-  `permissions` o «Allow always». Cambiar el modo desde `Ctrl+P` afecta a la TUI
-  global; no hay un `autoaccept` de TUI por proyecto.
+- Confirmaciones TUI en `prompt`. Shell y subagentes no piden autorización;
+  `sudo` sigue denegado y las lecturas sensibles o pesadas (`.env`, `*.pem`,
+  `*.key`, `node_modules`, `.venv`, `build`, `.git`…) siguen pidiéndola. Cambiar
+  el modo desde `Ctrl+P` afecta a la TUI global; no hay un `autoaccept` de TUI
+  por proyecto.
 - Preferencias TUI: tema `opencode-classic` oscuro, razonamiento oculto, contadores de tokens,
   `prompt.editor: false`, vista previa de imágenes en el prompt, desplazamiento sin
   aceleración y navegación de páginas con `<leader>k` / `<leader>j`.
