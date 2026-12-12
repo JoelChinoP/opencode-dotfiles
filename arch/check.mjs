@@ -193,7 +193,7 @@ for (const entry of skillsLock.skills) assert.equal(skillHash(entry.id), entry.c
 
 // --- Account Quota: copia solo de ejecución de su proyecto; una entrada de servidor que trae su TUI y su RPC ---
 // Se actualiza copiando de nuevo desde el proyecto (nunca editando aquí) y fijando su versión y hash.
-const accountQuota = { version: "1.0.0", content_sha256: "ffcf86c979d8f2a20c6b0941f698aaa84770ede04eb70c3358c280a5a113618e" };
+const accountQuota = { version: "1.0.1", content_sha256: "076d10efdbe4b216cea80fce6a98138c7e90b7d8622041174efeccc701afef39" };
 const quotaRoot = fileURLToPath(new URL("../templates/plugins/account-quota", import.meta.url));
 assert.deepEqual(config.plugins.filter((entry) => (entry.package ?? entry) === "./plugins/account-quota"), [{
   package: "./plugins/account-quota", options: { experimentalCodexUsage: true, experimentalClaudeUsage: true },

@@ -1,5 +1,5 @@
 import { Rpc } from "@opencode/plugin/rpc"
-import { isAccountReference, isRecord } from "./inventory.js"
+import { CHATGPT_SIGN_IN, CODEX_LEGACY, isAccountReference, isRecord } from "./inventory.js"
 import { validTarget } from "./preferences.js"
 import { MAX_USAGE_FRESHNESS } from "./rules.js"
 
@@ -109,6 +109,7 @@ const connection = {
     id: ref,
     label: { type: "string", maxLength: 200 },
     method: { enum: ["key", "oauth", "external"] },
+    methodID: { enum: [CHATGPT_SIGN_IN, ...CODEX_LEGACY.keys()] },
     active: { type: "boolean" },
     reconnectRequired: { enum: [true] },
     samples: { type: "array", maxItems: 16, items: sample },
@@ -128,6 +129,7 @@ const integration = {
     manual: { enum: [true] },
     // Can also receive usage from the user's own Claude Code turns (experimental E02).
     passive: { enum: [true] },
+    profiles: { enum: [true] },
     // Priority order: the stored order reconciled with the native inventory (B04).
     connections: { type: "array", maxItems: 64, items: connection },
   },

@@ -9,9 +9,10 @@
 // The one exception is the manual reader at the end (createUsageReader): on an explicit `r` or `a`, it runs the official
 // `claude` binary once with the prompt `/usage` and reads its structured `usage_report` (Agent SDK SDKUsageReport).
 import { spawn } from "node:child_process"
+import { createHash } from "node:crypto"
 import { accessSync, constants, mkdtempSync, rmSync, statSync } from "node:fs"
 import { homedir, tmpdir } from "node:os"
-import { delimiter, join, resolve } from "node:path"
+import { basename, delimiter, join, resolve } from "node:path"
 import { isRecord, isRef } from "./inventory.js"
 import { isNumber, isTime, validSample } from "./rules.js"
 
@@ -308,10 +309,23 @@ function runUsage({ launch, bin, env, timeout, signal, temp }) {
   })
 }
 
-let usageRunning = false
+const usageRunning = new Set()
 
-// The manual reader of claude-agent. It runs only with the attribution of the passive source (one saved login, signed
-// in, the single ~/.claude profile, no credentials in the provider settings); otherwise it fails without a process.
+// The host lists one external login for the whole adapter. Only explicit non-default
+// profiles need separate quota references; keep paths server-side and IDs stable across reordering.
+function configuredProfiles(configDir, row, system) {
+  if (configDir === undefined || isDefaultProfile(configDir, system)) return []
+  const dirs = [...new Set(profileDirs(configDir, system))]
+  const labels = dirs.map(dir => dir === join(system.home ?? homedir(), ".claude") ? "~/.claude" : basename(dir))
+  return dirs.map((dir, i) => ({
+    ...row, parentID: row.id, dir,
+    id: "profile-" + createHash("sha256").update(JSON.stringify([row.id, dir])).digest("hex"),
+    label: labels.filter(label => label === labels[i]).length > 1 ? `${labels[i]} (${i + 1})` : labels[i],
+  }))
+}
+
+// Manual reads require one signed-in external login and no provider credentials. For configured profiles
+// the server re-derives the requested folder from the current provider settings before launching Claude.
 // `launch` (the process launcher), `system` ({ env, home, tmp }) and `timeout` stand in for the real ones in tests.
 export function createUsageReader({ launch = spawn, system = {}, now = Date.now, timeout = 20_000 } = {}) {
   return {
@@ -321,27 +335,36 @@ export function createUsageReader({ launch = spawn, system = {}, now = Date.now,
     bound: true,
     // No plan rows (`rate_limits: null`) is a read without data, not a failure.
     empty: true,
+    async profiles(ctx, row) {
+      const settings = (await ctx.provider.get({ providerID: INTEGRATION }))?.data?.settings
+      return configuredProfiles(settings?.configDir, row, system)
+    },
     async read({ ctx, connection, signal }) {
       const env = system.env ?? process.env
       const home = system.home ?? homedir()
       let settings
       try {
-        if (soleRow(loginsOf((await ctx.integration.list())?.data))?.id !== connection?.id) throw usageFailure("profile")
+        if (soleRow(loginsOf((await ctx.integration.list())?.data))?.id !== (connection.parentID ?? connection.id)) throw usageFailure("profile")
         settings = (await ctx.provider.get({ providerID: INTEGRATION }))?.data?.settings ?? {}
       } catch (error) {
         throw typeof error?.reason === "string" ? error : usageFailure("profile")
       }
       const own = ["apiKey", "authToken", "baseURL"].some((key) => settings?.[key] !== undefined)
-      if (own || !isDefaultProfile(settings?.configDir, { env, home })) throw usageFailure("profile")
+      const dir = connection.parentID && configuredProfiles(settings.configDir, { id: connection.parentID }, system)
+        .find(profile => profile.id === connection.id)?.dir
+      if (own || (!dir && (connection.parentID || !isDefaultProfile(settings.configDir, system)))) throw usageFailure("profile")
       const bin = claudeBinary(env)
       if (!bin) throw usageFailure("missing")
-      if (usageRunning) throw usageFailure("busy")
-      usageRunning = true
+      const folder = dir ?? join(home, ".claude")
+      if (usageRunning.has(folder)) throw usageFailure("busy")
+      usageRunning.add(folder)
       let text
       try {
-        text = await runUsage({ launch, bin, env: usageEnv(settings?.configDir, { env, home }), timeout, signal, temp: system.tmp ?? tmpdir() })
+        const childEnv = usageEnv(settings.configDir, { env, home })
+        if (dir) childEnv.CLAUDE_CONFIG_DIR = dir
+        text = await runUsage({ launch, bin, env: childEnv, timeout, signal, temp: system.tmp ?? tmpdir() })
       } finally {
-        usageRunning = false
+        usageRunning.delete(folder)
       }
       const parsed = parseUsageReport(text, now())
       if (parsed.reason) throw usageFailure(parsed.reason)

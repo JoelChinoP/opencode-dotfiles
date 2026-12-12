@@ -3,7 +3,7 @@
 // pass a stand-in contract because only the host resolves "@opencode/plugin/rpc". There is no test switch,
 // no configurable endpoint and no way for a client to name anything beyond a reference from this inventory.
 import { INTEGRATION as CLAUDE, STEP_EVENTS, createState, createTurns, invalidates, loginsOf, soleRow } from "./claude.js"
-import { inventorySnapshot, isAccountReference, isRef } from "./inventory.js"
+import { CHATGPT_SIGN_IN, inventorySnapshot, isAccountReference, isRef } from "./inventory.js"
 import { KEY, ROUTING_KEY, parseRouting, parseStored, proposal, reconcile, routingProposal } from "./preferences.js"
 import { decideRoute } from "./routing.js"
 import { TURN_END, USAGE_FRESHNESS, createCache, freshness, usageFreshness, validSample } from "./rules.js"
@@ -49,6 +49,7 @@ const shared = (globalThis[Symbol.for("account-quota.server.v6")] ??= {
 // A hot reload can reuse an older v6 object; upgrade it in place so existing instances keep the same scheduler.
 shared.until ??= new Map()
 shared.epochs ??= new Map()
+shared.codexLogins ??= new Map()
 shared.routing ??= createRouting()
 shared.routing.checks ??= new Map()
 
@@ -59,6 +60,15 @@ const integrations = new Set(["openai", "deepseek", "anthropic", "claude-agent"]
 function forgetClaude() {
   shared.claude.generation += 1
   shared.cache.forget(CLAUDE)
+}
+
+function forgetCodex(connectionID) {
+  const key = JSON.stringify(["openai", connectionID, "codex-usage"])
+  shared.codexLogins.delete(connectionID)
+  shared.cache.forget("openai", connectionID)
+  shared.failuresInRow.delete(key)
+  shared.inflight.delete(key)
+  shared.until.delete(key)
 }
 
 // Coalesces simultaneous native events (each location receives the same global event) into one revision.
@@ -141,6 +151,8 @@ async function readPreferences(ctx) {
 
 // Measurements of one connection as the DTO carries them: no account fields, no raw payloads.
 function measured(integrationID, connectionID) {
+  const methodID = integrationID === "openai" ? shared.codexLogins.get(connectionID)?.methodID : undefined
+  if (methodID === CHATGPT_SIGN_IN) return { methodID }
   const { samples, failures } = shared.cache.list()
   const own = (item) => item.integrationID === integrationID && item.connectionID === connectionID
   const strip = ({ integrationID: _i, connectionID: _c, ...rest }) => rest
@@ -156,7 +168,7 @@ function measured(integrationID, connectionID) {
   }
   const list = mine.slice(0, 16).map(strip)
   const failure = failures.filter(own).sort((a, b) => b.at - a.at)[0]
-  return { ...(list.length > 0 ? { samples: list } : {}), ...(failure ? { failure: strip(failure) } : {}) }
+  return { ...(methodID ? { methodID } : {}), ...(list.length > 0 ? { samples: list } : {}), ...(failure ? { failure: strip(failure) } : {}) }
 }
 
 // Personal-server authorization (user decision, S01 §1): every saved credential natively listed by this
@@ -196,11 +208,27 @@ export async function readServer(ctx, readers = new Map(), passive = new Set(), 
   }))
   const reads = []
   const native = new Map()
+  let claudeProfiles = false
   for (const [i, { info, saved }] of kept.entries()) {
+    const reader = readers.get(info.id)
+    const parent = info.id === CLAUDE && soleRow(loginsOf(listed))
+    if (parent && reader?.profiles) {
+      const profiles = await reader.profiles(ctx, parent).catch(() => [])
+      if (profiles.length) {
+        reads.push({ integrationID: info.id, connections: profiles, active: { type: "unknown" } })
+        native.set(info.id, profiles)
+        claudeProfiles = true
+        continue
+      }
+    }
     reads.push({ integrationID: info.id, connections: info.connections, active: actives[i] })
     native.set(info.id, saved)
   }
   const inventory = inventorySnapshot(reads)
+  const openai = inventory.integrations.find((item) => item.id === "openai")
+  for (const id of shared.codexLogins.keys()) {
+    if (!openai?.connections.some((c) => c.id === id && c.method === "oauth" && !c.reconnectRequired)) forgetCodex(id)
+  }
   // None, several or a login waiting for a sign-in: nothing left to attribute Claude's data to.
   if (passive.has(CLAUDE) && !soleRow(loginsOf(listed))) forgetClaude()
   const order = stored.state === "available" ? stored.value.order : {}
@@ -208,7 +236,7 @@ export async function readServer(ctx, readers = new Map(), passive = new Set(), 
     const ids = reconcile(order[item.id], item.connections.map((c) => c.id))
     const connections = ids.map((id) => item.connections.find((c) => c.id === id))
     const manual = readers.get(item.id)?.manual === true ? { manual: true } : {}
-    const flag = passive.has(item.id) ? { passive: true } : {}
+    const flag = item.id === CLAUDE && claudeProfiles ? { profiles: true } : passive.has(item.id) ? { passive: true } : {}
     const shown = item.id !== CLAUDE || passive.has(CLAUDE)
     return { ...item, refreshable: readers.has(item.id), ...manual, ...flag,
       connections: connections.map((c) => ({ ...c, ...(shown ? measured(item.id, c.id) : {}) })) }
@@ -252,30 +280,52 @@ function schedule(ctx, reader, integrationID, row, now, until = Infinity) {
   let run = shared.inflight.get(key)
   if (run) shared.until.set(key, Math.max(shared.until.get(key) ?? -Infinity, until))
   if (!run) {
+    const codex = integrationID === "openai" && row.method === "oauth" && reader.source === "codex-usage"
+    const priorLogin = codex ? shared.codexLogins.get(connectionID) : undefined
+    if (priorLogin?.methodID === CHATGPT_SIGN_IN) return Promise.resolve("unsupported")
     const last = shared.cache.list().failures.find((f) => JSON.stringify([f.integrationID, f.connectionID, f.source]) === key)
-    if (last?.retryAt > now()) return Promise.resolve("deferred")
+    // An older plugin recorded ordinary ChatGPT sign-ins as login failures before it could identify them.
+    if (last?.retryAt > now() && !(codex && !priorLogin && last.reason === "login")) return Promise.resolve("deferred")
+    const loginMethod = codex ? priorLogin ?? {} : undefined
+    if (codex) shared.codexLogins.set(connectionID, loginMethod)
+    // An update or removal detaches this read's method record, even if the same connection ID returns.
+    const replaced = () => codex && shared.codexLogins.get(connectionID) !== loginMethod
     const { signal } = shared.stop
     // The reader gets this connection and a resolver bound to it, never the active one by default. A reader bound
     // to one login (`bound`) gets the row as listed when its turn comes: one removed, replaced or signed out while
     // it waited in the queue is not resolved and nothing is sent for it.
     run = limited(signal, async () => {
-      const live = reader.bound ? await liveRow(ctx, integrationID, connectionID, row.method) : row
-      if (!live) throw { reason: "changed" }
-      const result = await reader.read({ ctx, connection: live, resolve: () => ctx.integration.connection.resolve(live), signal })
+      const boundID = row.parentID ?? connectionID
+      const live = reader.bound ? await liveRow(ctx, integrationID, boundID, row.method) : row
+      if (!live || replaced()) throw { reason: "changed" }
+      const resolve = async () => {
+        const value = await ctx.integration.connection.resolve(live)
+        if (signal.aborted || replaced()) throw { reason: "changed" }
+        return value
+      }
+      const result = await reader.read({ ctx, connection: row.parentID ? row : live, resolve, signal, loginMethod })
       // The answer belongs to the reference it was asked for, never to whichever account is active when it
       // arrives. The reader already checked that the same login (method and account) is still behind the
       // reference; here the reference itself must still be listed the same way. Another account becoming active
       // meanwhile changes neither, so its reading stays with it.
-      if (reader.bound && !signal.aborted && !(await liveRow(ctx, integrationID, connectionID, row.method))) throw { reason: "changed" }
+      if (reader.bound && !signal.aborted && !(await liveRow(ctx, integrationID, boundID, row.method))) throw { reason: "changed" }
       return result
     }, () => now() < (shared.until.get(key) ?? Infinity))
       .then(async (result) => {
-        if (signal.aborted) return "failed"
+        if (signal.aborted || replaced()) return "failed"
+        if (result === "unsupported" && loginMethod?.methodID === CHATGPT_SIGN_IN) {
+          shared.cache.forget(integrationID, connectionID)
+          shared.failuresInRow.delete(key)
+          return "unsupported"
+        }
         // One sample or several (one per window), recorded together or not at all.
         const samples = [result].flat().map((sample) => ({ ...sample, ...ref }))
         // A reader that may answer "no data" (Claude /usage without plan rows): what was held for it is withdrawn.
         if (samples.length === 0 && reader.empty === true && Array.isArray(result)) {
-          if (integrationID === CLAUDE) forgetClaude()
+          if (integrationID === CLAUDE) {
+            if (!row.parentID) shared.claude.generation += 1
+            shared.cache.forget(integrationID, connectionID)
+          }
           shared.failuresInRow.delete(key)
           return "read"
         }
@@ -286,8 +336,9 @@ function schedule(ctx, reader, integrationID, row, now, until = Infinity) {
         return "read"
       })
       .catch((error) => {
-        if (signal.aborted) return "failed"
+        if (signal.aborted || replaced()) return "failed"
         if (error?.expired === true) return "expired"
+        if (codex && error?.reason === "changed") forgetCodex(connectionID)
         const failures = (shared.failuresInRow.get(key) ?? 0) + 1
         shared.failuresInRow.set(key, failures)
         const at = now()
@@ -310,12 +361,12 @@ function schedule(ctx, reader, integrationID, row, now, until = Infinity) {
   return run.then((status) => (status === "expired" && now() < until ? schedule(ctx, reader, integrationID, row, now, until) : status))
 }
 
-async function savePreferences(ctx, input, call) {
+async function savePreferences(ctx, input, call, readers) {
   return exclusive(async () => {
     const unavailable = () => call.error("unavailable", "Preferences are unavailable.", {})
     const stored = await readPreferences(ctx)
     if (stored.state !== "available") return unavailable()
-    const { snapshot } = await readServer(ctx, undefined, undefined, undefined, stored)
+    const { snapshot } = await readServer(ctx, readers, undefined, undefined, stored)
     if (snapshot.inventory !== "available") return unavailable()
     const next = proposal(input, stored.value, snapshot.integrations)
     if (next.error === "conflict") return call.error("conflict", "Preferences changed. Reload before saving.", {})
@@ -335,12 +386,12 @@ async function readRouting(ctx) {
 }
 
 // Same single writer as the priorities, under its own key and revision: saving one never rewrites the other.
-async function saveRouting(ctx, input, call) {
+async function saveRouting(ctx, input, call, readers) {
   return exclusive(async () => {
     const unavailable = () => call.error("unavailable", "Route order is unavailable.", {})
     const stored = await readRouting(ctx)
     if (stored.state !== "available") return unavailable()
-    const { snapshot } = await readServer(ctx)
+    const { snapshot } = await readServer(ctx, readers)
     if (snapshot.inventory !== "available") return unavailable()
     const next = routingProposal(input, stored.value, snapshot.integrations)
     if (next.error === "conflict") return call.error("conflict", "Route order changed. Reload before saving.", {})
@@ -405,6 +456,7 @@ async function setSessionRouting(ctx, input, call, usage, readers, passive) {
 const credentialEpoch = (integrationID) => (shared.epochs.get(integrationID) ?? 0) + (shared.epochs.get("*") ?? 0)
 function noteCredential(event) {
   const id = event?.type === "integration.updated" ? "*" : event?.data?.integrationID
+  if (event?.type === "credential.updated" && id === "openai" && isRef(event.data.credentialID)) forgetCodex(event.data.credentialID)
   if (isRef(id)) shared.epochs.set(id, (shared.epochs.get(id) ?? 0) + 1)
 }
 
@@ -525,9 +577,9 @@ export function createPlugin({ contract, readers = {}, experimental = {}, claude
           return (await readServer(ctx, byIntegration, passive, usage)).snapshot
         },
         refresh: async (input, call) => refresh(ctx, byIntegration, input, call, now),
-        savePreferences: async (input, call) => savePreferences(ctx, input, call),
+        savePreferences: async (input, call) => savePreferences(ctx, input, call, byIntegration),
         routingView: async (input) => routingView(ctx, input),
-        saveRouting: async (input, call) => saveRouting(ctx, input, call),
+        saveRouting: async (input, call) => saveRouting(ctx, input, call, byIntegration),
         setSessionRouting: async (input, call) => setSessionRouting(ctx, input, call, usage, byIntegration, passive),
       })
       // Another project may keep these sessions alive when this location reloads its plugin options.
@@ -602,6 +654,7 @@ export function createPlugin({ contract, readers = {}, experimental = {}, claude
           shared.inflight.clear()
           shared.until.clear()
           shared.failuresInRow.clear()
+          shared.codexLogins.clear()
           shared.cache.clear()
           // Session modes, decisions and the models seen go too: a reload keeps only the stored preferences.
           shared.routing = createRouting()

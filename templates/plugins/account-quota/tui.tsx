@@ -2,12 +2,13 @@ import { Plugin } from "@opencode/plugin/tui"
 import { TextAttributes } from "@opentui/core"
 import { useTerminalDimensions } from "@opentui/solid"
 import { createMemo, createSignal, Index, onMount, Show } from "solid-js"
+import { CHATGPT_SIGN_IN } from "./inventory.js"
 import { contract } from "./rpc.js"
 import { createAdvisor, TURN_END } from "./rules.js"
 import { createDedupe, createLoader } from "./sync.js"
 import {
   accountRefs, activeAccount, batchRefs, batchSummary, compactParts, conflicted, decide, KEYS, keyAction, modalLayout, nextExpiry, NO_REFRESH, refreshRpcError,
-  pickCurrency, pickDestination, proposalFrom, putRoute, routeMove, routeProposal, routeRemove, routeStep,
+  pickCurrency, pickDestination, picked, proposalFrom, putRoute, routeMove, routeProposal, routeRemove, routeStep,
   sessionRef, setAmount, shiftCurrency, staleRefs, startMinimum, startRoute, turnOff,
 } from "./view.js"
 
@@ -213,8 +214,6 @@ export default Plugin.define({
       const index = list.indexOf(cursor() ?? "")
       setCursor(list[index < 0 ? 0 : Math.max(0, Math.min(list.length - 1, index + delta))])
     }
-    const selected = () => (cursor() ? (JSON.parse(cursor() as string) as [string, string]) : undefined)
-
     // `manual` marks a read the user asked for; reads started by opening the view never carry it.
     async function refresh(integrationID: string, connectionID: string, manual: boolean) {
       try {
@@ -224,23 +223,28 @@ export default Plugin.define({
       }
     }
     async function refreshSelected() {
-      const ref = selected()
-      if (!ref || minimum() || route()) return
-      const integration = snapshot()?.integrations.find((i: any) => i.id === ref[0])
+      const ref = cursor()
+      const row = picked(snapshot(), ref)
+      if (!row || minimum() || route()) return
+      if (row.connection.methodID === CHATGPT_SIGN_IN) {
+        setMessage(undefined)
+        return
+      }
       // An account without a reader: one short line says so, nothing is called. With `experimentalClaudeUsage`, `r` on
       // Claude reads Claude Code `/usage` once (manual reader).
-      if (!integration?.refreshable) {
+      if (!row.integration.refreshable) {
         setMessage(NO_REFRESH)
         return
       }
       setMessage("Refreshing…")
-      const status = await refresh(ref[0], ref[1], true)
-      setMessage(status === "read" ? undefined
+      const status = await refresh(row.integration.id, row.connection.id, true)
+      await load(target)
+      const plan = status === "unsupported" && picked(snapshot(), ref)?.connection.methodID === CHATGPT_SIGN_IN
+      setMessage(status === "read" || plan ? undefined
         : status.startsWith("RPC: ") ? status
         : status === "deferred" ? "Refresh deferred after a failure. Try again later."
         : status === "unsupported" ? NO_REFRESH
         : "Refresh failed.")
-      await load(target)
     }
     // Each manual read goes through the same per-account RPC and shared scheduler as `r`.
     async function refreshAll() {
@@ -491,9 +495,11 @@ export default Plugin.define({
             attributes={props.row().bold || focused() ? TextAttributes.BOLD : 0} wrapMode="none"
              onMouseDown={(event: any) => { if (left(event) && props.row().click?.kind !== "route") choose(props.row().click) }}
              onMouseUp={(event: any) => { if (left(event) && props.row().click?.kind === "route") choose(props.row().click) }}>
-            <Index each={parts()}>
+            <Show when={props.row().href} fallback={<Index each={parts()}>
               {(part: () => any) => <span style={{ fg: partFg(part(), focused()), bg: partBg(part(), focused()) }}>{part().text}</span>}
-            </Index>
+            </Index>}>
+              {(href) => <a href={href()}>{props.row().text}</a>}
+            </Show>
           </text>
         )
       }

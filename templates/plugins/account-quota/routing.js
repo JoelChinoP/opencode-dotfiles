@@ -16,7 +16,7 @@
 //   needRead     one policy read of `read` would let the decision go on; the caller reads it and evaluates again
 //   suggest      the first eligible destination, which this host cannot apply (`manual`, `reason`)
 //   noTarget     no destination proven eligible; `reason` is the first useful one
-import { refKey } from "./inventory.js"
+import { CHATGPT_SIGN_IN, refKey } from "./inventory.js"
 import { compareDecimal, expiresAt, isDecimal, percent, sampleState, selectionKey, validThreshold, windowLabel } from "./rules.js"
 
 // Windows a subscription destination must prove: a source that sent only one of them does not prove the other is absent.
@@ -113,6 +113,7 @@ function originState(integration, connection, selection, threshold, minimums, no
 // Where a read of one account stands: allowed now, already used in this decision, or not possible.
 function readability(input, integration, connection, data, purpose) {
   const key = refKey(integration.id, connection.id)
+  if (connection.methodID === CHATGPT_SIGN_IN) return { reason: "See ChatGPT usage settings" }
   if (input.discarded?.has(key)) return { reason: "Account changed during the read" }
   if (data.failure?.reason === "auth") return { reason: "Reconnect required" }
   if (data.failure?.retryAt > input.now) return { reason: "Waiting to retry" }
@@ -145,7 +146,7 @@ function evaluateRow(input, t, origin) {
   }
   if (account.reconnectRequired) return { status: "skipped", reason: "Reconnect required" }
   // Claude Code data belongs to its single profile only while the server can attribute it (passive flag).
-  if (integration.id === "claude-agent" && !integration.passive) return { status: "skipped", reason: "Usage unknown" }
+  if (integration.id === "claude-agent" && !integration.passive && !integration.profiles) return { status: "skipped", reason: "Usage unknown" }
   const data = dataOf(integration, account)
   if (account.method === "key") {
     if (!input.paid) return { status: "skipped", reason: "Metered API not enabled" }

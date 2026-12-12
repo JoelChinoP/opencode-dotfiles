@@ -6,12 +6,10 @@
 // say it is Codex legacy through its native methodID and name its ChatGPT account; its token stays in memory for this
 // one request. No redirects, bounded time and body, one fixed destination, explicit failures without the body or token.
 import { failure, get } from "./deepseek.js"
+import { CHATGPT_SIGN_IN, CODEX_LEGACY } from "./inventory.js"
 import { isNumber, isTime } from "./rules.js"
 
 const ENDPOINT = "https://chatgpt.com/backend-api/wham/usage"
-// Native OpenCode method IDs of the two Codex legacy logins (`/connect` → OpenAI → Codex browser / device code).
-// Sign in with ChatGPT (`chatgpt-token-sharing`), API keys and any other or missing method are never read.
-const LEGACY = new Set(["chatgpt-browser", "chatgpt-headless"])
 // Windows are named by their duration, never by their position in the response.
 const WINDOWS = new Map([[18_000, "5h"], [604_800, "weekly"]])
 
@@ -19,7 +17,7 @@ const WINDOWS = new Map([[18_000, "5h"], [604_800, "weekly"]])
 // inferred from the label, the generic "oauth" method or the token's content.
 function legacy(login) {
   const account = login?.metadata?.accountID
-  if (login?.type !== "oauth" || !LEGACY.has(login.methodID)) return undefined
+  if (login?.type !== "oauth" || !CODEX_LEGACY.has(login.methodID)) return undefined
   if (typeof account !== "string" || account === "" || account.length > 200) return undefined
   if (typeof login.access !== "string" || login.access === "") return undefined
   return { methodID: login.methodID, account, access: login.access, expires: login.expires }
@@ -66,9 +64,15 @@ export function createCodexReader({ send = (...args) => globalThis.fetch(...args
     // Bound to one login: the server checks that the reference is still listed the same way when its turn in the
     // queue comes (before resolving) and after the answer; this reader checks the login behind it (method, account).
     bound: true,
-    async read({ connection, resolve, signal }) {
+    async read({ connection, resolve, signal, loginMethod = {} }) {
       if (connection?.method !== "oauth") throw failure("login") // an API key is not even resolved
-      const login = legacy(await resolve())
+      const value = await resolve()
+      if (value?.type === "oauth" && value.methodID === CHATGPT_SIGN_IN) {
+        loginMethod.methodID = CHATGPT_SIGN_IN
+        return "unsupported"
+      }
+      const login = legacy(value)
+      loginMethod.methodID = login?.methodID
       if (!login) throw failure("login")
       if (isNumber(login.expires) && login.expires <= now()) throw failure("auth")
       const text = await get(send, ENDPOINT, { Authorization: `Bearer ${login.access}`, "ChatGPT-Account-Id": login.account, Accept: "application/json" },

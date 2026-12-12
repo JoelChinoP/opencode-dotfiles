@@ -1,5 +1,7 @@
 // Only the server supplies the inventory and visible references. No credential values enter the DTO.
 const METHODS = new Set(["key", "oauth", "external"])
+export const CHATGPT_SIGN_IN = "chatgpt-token-sharing"
+export const CODEX_LEGACY = new Map([["chatgpt-browser", "Codex browser (legacy)"], ["chatgpt-headless", "Codex device code (legacy)"]])
 
 export const isRef = (value) => typeof value === "string" && value !== "" && value.length <= 200
 export const refKey = (integrationID, connectionID) => JSON.stringify([integrationID, connectionID])

@@ -2,7 +2,7 @@
 // tone only picks a theme token. Native labels cannot inject terminal controls. The modal is laid out here as
 // lines of a known width (two panels when it is wide, one column otherwise), so node tests read the text the TUI
 // draws.
-import { refKey } from "./inventory.js"
+import { CHATGPT_SIGN_IN, CODEX_LEGACY, refKey } from "./inventory.js"
 import { targetKey, validTarget } from "./preferences.js"
 import { catalogModel, dataOf, decideRoute, nextChange, routeModelID } from "./routing.js"
 import { freshness, isDecimal, percent, recommend, sampleState, selectionKey, windowLabel } from "./rules.js"
@@ -28,6 +28,7 @@ const NOTICE = "Informational only, not a spending limit: when a turn ends, a no
 // The experimental Codex legacy reader (E06) is not a public API: its figures and its offer carry an Experimental
 // chip and this source. While it is off (the default) nothing experimental is offered or shown.
 const CODEX = "ChatGPT, not a public API"
+const USAGE_SETTINGS = "https://chatgpt.com/settings/usage"
 // Claude's usage (E02) belongs to the one Claude Code profile OpenCode uses, never to the connection's alias:
 // OpenCode does not verify the account behind it and the CLI can switch accounts on its own. With that usage on and a
 // single login, the row is named by the profile. A manual refresh reads Claude Code `/usage` once (same option).
@@ -72,15 +73,15 @@ const size = (parts) => parts.reduce((n, part) => n + part.text.length, 0)
 // The freshness of the snapshot's own server instance, its location: `usageFreshnessSeconds` of the DTO, the default
 // when a server sends none. Everything the TUI shows or advises from a snapshot is evaluated with it.
 export const freshnessOf = (snapshot) => freshness(snapshot?.usageFreshnessSeconds)
-const profiled = (integration) => integration.passive === true && integration.connections?.length === 1
+const profiled = (integration) => (integration.passive || integration.profiles) && integration.connections?.length === 1
 const title = (integration, connection) => (profiled(integration) ? PROFILE : label(connection))
 // What `r` says on an account without a reader.
 export const NO_REFRESH = "Refresh is not available for this account."
-const isCodexLogin = (integration, connection) => integration.id === "openai" && connection.method === "oauth"
+const isCodexLogin = (integration, connection) => integration.id === "openai" && connection.method === "oauth" && connection.methodID !== CHATGPT_SIGN_IN
 // These are candidates from the visible inventory; each reader verifies the native login before accessing it.
 const manualUsageLogin = (integration, connection) => integration.refreshable && integration.manual && !connection.reconnectRequired &&
   (isCodexLogin(integration, connection) ||
-    (integration.id === "claude-agent" && integration.connections.length === 1 && connection.method === "external"))
+     (integration.id === "claude-agent" && (integration.profiles || integration.connections.length === 1) && connection.method === "external"))
 
 // Measures of one connection: [{ kind, text, state, tone, label?, window?, used?, renews?, amounts?, lines? }].
 // `text` is a one-line form ("5 h: 64% used · Fresh"); the modal draws quota windows as meters from the same fields.
@@ -388,6 +389,9 @@ function accountDetail(snapshot, integration, connection, { now, width, selectio
         rows.push({ text: caption.padStart(Math.min(width, Math.max(6, m.label.length) + 1 + caption.length)), tone: "muted" })
       }
     }
+  } else if (connection.methodID === CHATGPT_SIGN_IN) {
+    rows.push(...field("Usage", "Using ChatGPT plan", width, "base", { keep: true }),
+      ...field("Manage usage", USAGE_SETTINGS, width, "info", { href: USAGE_SETTINGS, keep: true }))
   } else if (balance) {
     const late = balance.state === "Fresh" ? "" : ` · ${balance.state}`
     const tone = balance.state === "Refresh failed" ? "error" : late ? "muted" : balance.tone
@@ -406,10 +410,11 @@ function accountDetail(snapshot, integration, connection, { now, width, selectio
   if (codex) rows.push(...field("Source", CODEX, width, "base", { keep: true }))
   // One source: that of the most recent sample on screen.
   const newest = samples.reduce((a, b) => (b.observedAt > (a?.observedAt ?? -Infinity) ? b : a), undefined)
-  if (integration.passive) rows.push(...field("Source", newest?.source === "claude-usage" ? "Claude Code /usage" : "Claude Code turns", width))
+  if (integration.passive || integration.profiles) rows.push(...field("Source", integration.profiles || newest?.source === "claude-usage" ? "Claude Code /usage" : "Claude Code turns", width))
   if (integration.id === "deepseek") rows.push(...field("Notice at", prefs?.state === "available" ? minimumText(prefs.minimums) : "Unavailable", width))
   if (integration.active !== "connection") rows.push(...field("In use", (USE[integration.active] ?? USE.unknown)[1], width))
-  rows.push(...field("Type", TYPES[connection.method] ?? clean(connection.method), width))
+  const type = connection.methodID === CHATGPT_SIGN_IN ? "Sign in with ChatGPT" : CODEX_LEGACY.get(connection.methodID)
+  rows.push(...field("Type", type ?? TYPES[connection.method] ?? clean(connection.method), width))
   return rows
 }
 
@@ -431,7 +436,7 @@ function minimumRows(draft, width) {
   ].map((row) => ({ ...row, anchor: true }))
 }
 
-function picked(snapshot, cursor) {
+export function picked(snapshot, cursor) {
   if (snapshot?.inventory !== "available" || typeof cursor !== "string") return undefined
   let ref
   try {
@@ -702,7 +707,7 @@ export function fitBody(rows, height, previous = 0) {
 // and clicks still move the focus in every mode (row, currency or destination), but the footer does not spell them
 // out. Edits and the turn-end notice never share one line with another mode's keys.
 const entry = (key, label, action) => ({ key, label, action })
-export function legend({ minimum, route, notice, deepseek, refreshAll } = {}, width = 110) {
+export function legend({ minimum, route, notice, deepseek, refresh = true, refreshAll } = {}, width = 110) {
   const narrow = width < 50
   if (route) {
     return [entry("a", narrow ? "Add" : "Add account", "routeAdd"), ...(route.targets?.length ? [entry("Enter", "Edit", "routeEdit")] : []),
@@ -710,7 +715,7 @@ export function legend({ minimum, route, notice, deepseek, refreshAll } = {}, wi
   }
   if (minimum) return [entry("e", narrow ? "Amount" : "Edit amount", "amount"), entry("o", "Off", "off"), entry("s", "Save", "save")]
   return [
-    entry("r", "Refresh", "refresh"), ...(refreshAll ? [entry("a", narrow ? "All" : "Refresh all", "refreshAll")] : []),
+    ...(refresh ? [entry("r", "Refresh", "refresh")] : []), ...(refreshAll ? [entry("a", narrow ? "All" : "Refresh all", "refreshAll")] : []),
     entry("o", narrow ? "Route" : "Route order", "route"),
     ...(deepseek ? [entry("m", narrow ? "Notice" : "Balance notice", "notice")] : []),
     ...(notice ? [entry("x", "Dismiss", "dismiss")] : []),
@@ -782,7 +787,7 @@ export function modalLayout(snapshot, { now = Date.now(), cursor, minimum, route
   const failed = flags.failed === true
   const header = { title: "Accounts", text: "Accounts".padEnd(width - 3) + "esc" }
   const keys = legend({ minimum, route, notice, deepseek: !!snapshot?.integrations?.some((i) => i.id === "deepseek"),
-    refreshAll: batchRefs(snapshot).length > 0 }, width)
+    refresh: picked(snapshot, cursor)?.connection.methodID !== CHATGPT_SIGN_IN, refreshAll: batchRefs(snapshot).length > 0 }, width)
   const footer = failed ? [] : modalFooter(keys, width)
   const room = Math.min(lines - 2, 22) - (CHROME - 2) - footer.length
   const alerts = failed ? [] : alertRows(snapshot, { notice, message }, width).slice(0, Math.max(0, room - 1))
@@ -814,8 +819,7 @@ export function screenText(layout) {
     .map((line) => line.trimEnd())
 }
 
-// `a` asks once per saved OpenAI OAuth login and once for a sole Claude Code login. The server verifies the
-// Codex method and the Claude profile; each read keeps its own scheduler slot, result and retry wait.
+// `a` skips known ChatGPT plan logins; an unidentified OAuth login is checked by its first explicit refresh.
 export function batchRefs(snapshot) {
   return (snapshot?.integrations ?? []).flatMap((i) => i.connections.filter((c) => manualUsageLogin(i, c))
     .map((c) => ({ integrationID: i.id, connectionID: c.id })))
