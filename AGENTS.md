@@ -20,8 +20,8 @@
   actualizarla, vuelve a copiar los archivos de `runtime_files` de su
   `scripts/host-lab.sh` y fija `version` y `content_sha256` en `arch/check.mjs`.
 - Ponytail usa el paquete oficial `@dietrichgebert/ponytail@5.3.3`, con API V2.
-  El instalador fija `lite` en `ponytail/config.json` y `opencode/.ponytail-active`;
-  el nivel elegido se comparte entre sesiones. No reinstales el adaptador antiguo.
+  `plugins/ponytail-session` reutiliza su catálogo y reglas con nivel por sesión
+  en `ctx.storage` y base `lite`. No registres además el paquete npm directamente.
 - Engram usa el binario 3.7.2 y la política local V2 sin captura automática.
   Al actualizar su versión, verifica checksums, migración en copia y contratos MCP.
 - Deja plantillas sin credenciales ni rutas personales: `arch/install.sh` escribe

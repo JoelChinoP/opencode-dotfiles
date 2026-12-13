@@ -186,7 +186,8 @@ for (const options of [{ match_mode: "all" }, { all_projects: true }, { scope: "
 // Casos de política según el matching documentado V2; no simula su scanner shell.
 const config = JSON.parse(readFileSync(new URL("../templates/opencode.jsonc", import.meta.url)));
 const cli = JSON.parse(readFileSync(new URL("../templates/cli.json", import.meta.url)));
-assert.ok(config.plugins.includes("@dietrichgebert/ponytail@5.3.3"));
+assert.ok(config.plugins.includes("./plugins/ponytail-session"));
+assert.ok(!config.plugins.some((item) => (item.package ?? item).startsWith("@dietrichgebert/ponytail")));
 function matches(pattern, value) {
   return new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`).test(value);
 }

@@ -10,7 +10,7 @@ y Ponytail **5.3.3**.
 | Engram MCP local | Activado; memoria crítica y contexto limitado |
 | CodeGraph MCP local | `codegraph serve --mcp`, desactivado por defecto |
 | Engram local V2 | Política crítica y guía de compactación |
-| Ponytail oficial V2 | Paquete npm 5.3.3 fijado; `lite` automático y nivel persistente entre conversaciones |
+| Ponytail V2 | Paquete npm 5.3.3 fijado; `lite` automático y nivel persistente por conversación |
 | subagent-statusline.v2 local | Estado y navegación de subagentes en la TUI |
 | Editores locales | `/open-zed` y `/open-vscode` abren carpetas desde la TUI sin llamar al modelo |
 | Account Quota 1.0.1 local | `/quota`: cuota y saldo de tus cuentas y orden de rutas; lectura experimental de Codex y Claude Code activada |
@@ -21,16 +21,15 @@ y Ponytail **5.3.3**.
 | Gobernanza de skills | Catálogo permitido y mantenimiento manual no autoinvocable |
 
 Ponytail queda activado en `lite` durante la instalación, sin iniciar un chat ni
-enviar un mensaje para configurarlo. El plugin oficial sustituye el antiguo
-adaptador y su panel TUI. Registra seis comandos y skills propios.
+enviar un mensaje para configurarlo. `ponytail-session` reutiliza las reglas,
+los seis comandos y las skills del paquete oficial.
 
 Uso recomendado: `lite` como base diaria, incluidas revisiones normales;
 `/ponytail full` para implementación o refactorización con énfasis en soluciones
 mínimas, y `/ponytail lite` para volver. No hay cambios automáticos de nivel.
-El nivel elegido se comparte entre conversaciones mediante
-`~/.config/opencode/.ponytail-active`. `/ponytail` sin argumentos conserva el
-nivel si ya está activo. El default global se fija también en
-`~/.config/ponytail/config.json` como `"defaultMode": "lite"`.
+El nivel elegido solo afecta al chat actual, incluso al reabrirlo.
+`/ponytail` sin argumentos conserva el nivel activo o reactiva el modo.
+Solo `/ponytail default <nivel>` cambia la base de OpenCode para chats sin nivel explícito.
 
 - `/ponytail-review [commit, rama o archivos]`: revisión puntual de cambios;
   sin argumentos revisa los cambios sin confirmar.
@@ -151,8 +150,8 @@ prioridad y duración.
   y export de `PONYTAIL_DEFAULT_MODE=lite`, más atajos en Bash/Zsh.
 - `arch/verify.sh`: comprobaciones locales; `--live` comprueba el servicio y MCPs.
 - `arch/check.mjs`: pruebas de los plugins, sin modelos ni red externa.
-- `arch/check-ponytail.mjs /ruta/paquete`: prueba el paquete oficial descargado en
-  un XDG temporal, incluido `lite` automático sin conversación y persistencia global.
+- `node arch/check-ponytail.mjs ~/.config/opencode/plugins/ponytail-session`:
+  prueba aislamiento, recarga y compactación sin llamadas a modelos.
 - `arch/check-install.py`: instalación y atajos en HOME/XDG aislados, con binarios simulados.
 - `arch/check-documents.sh`: smoke DOCX/PDF con las herramientas nativas.
 - `arch/check-visuals.py`: DOCX editorial, PPTX editable, diagramas y regresiones de

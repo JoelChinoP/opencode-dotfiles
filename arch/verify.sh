@@ -11,6 +11,7 @@ case "${1:-}" in
 esac
 for script in "$root"/arch/*.sh; do bash -n "$script"; done
 node --check "$config_dir/plugins/engram/index.js"
+node --check "$config_dir/plugins/ponytail-session/index.js"
 for file in "$config_dir"/plugins/account-quota/*.js; do node --check "$file"; done
 # Con --live, diagnosticar también el servicio si el perfil instalado está desfasado.
 profile_status=0
@@ -40,9 +41,10 @@ for skill_id in (*expected_skills, "opencode", "report", "ponytail", "ponytail-r
     assert {"action": "skill", "resource": skill_id, "effect": "allow"} in rules
 assert {"action": "skill", "resource": "*", "effect": "deny"} in rules
 assert "./plugins/engram" in config["plugins"]
-assert "@dietrichgebert/ponytail@5.3.3" in config["plugins"]
+assert "./plugins/ponytail-session" in config["plugins"]
+assert not any(isinstance(p, str) and p.startswith("@dietrichgebert/ponytail") for p in config["plugins"])
+assert json.loads((root / "plugins/ponytail-session/node_modules/@dietrichgebert/ponytail/package.json").read_text())["version"] == "5.3.3"
 assert not (root / "plugins/ponytail").exists(), "Retira el adaptador antiguo para evitar dos Ponytail"
-assert (root / ".ponytail-active").read_text().strip() in {"lite", "full", "ultra", "off"}
 plugin = root / "plugins/engram"
 manifest = json.loads((plugin / "package.json").read_text())
 assert (plugin / manifest.get("exports", {}).get(".", "./index.js")).is_file()

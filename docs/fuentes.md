@@ -56,7 +56,7 @@ cdbbcb68d3e842d3e52e27edccef55e6fe98ce3cdbc90cd79894323b029efb50  engram_3.7.2_l
 
 | Componente | Fuente y procedencia |
 | --- | --- |
-| Ponytail | [5.3.3 oficial](https://github.com/DietrichGebert/ponytail/releases/tag/v5.3.3), npm `@dietrichgebert/ponytail@5.3.3`; API V2 `setup`, instrucciones en contexto/compactación y seis comandos/skills. Nivel compartido en `.ponytail-active`, default de entorno/configuración. MIT. Integridad npm: `sha512-Gq0ESMi1ZkcY+dvH1dyhOzR3+pYQ/LGW39E4dExcCzhaLe1AMPE43sPrW/JbEiaC986dUWeSzs97WfTABLkdDg==` |
+| Ponytail | [5.3.3 oficial](https://github.com/DietrichGebert/ponytail/releases/tag/v5.3.3), npm `@dietrichgebert/ponytail@5.3.3`; API V2 `setup`, instrucciones en contexto/compactación y seis comandos/skills. `ponytail-session` reemplaza el estado compartido por almacenamiento por chat. MIT. Integridad npm: `sha512-Gq0ESMi1ZkcY+dvH1dyhOzR3+pYQ/LGW39E4dExcCzhaLe1AMPE43sPrW/JbEiaC986dUWeSzs97WfTABLkdDg==` |
 | Context7 | [Repositorio oficial](https://github.com/upstash/context7), [MCP/otros clientes](https://context7.com/docs/resources/all-clients); se registra solo `https://mcp.context7.com/mcp`, sin ejecutar el setup que añade skills |
 | Skills OpenCode V2 | [Descubrimiento, carga diferida, permisos y `autoinvoke`](https://opencode.ai/v2/docs/skills) |
 | frontend-design | [`anthropics/skills` en commit fijado](https://github.com/anthropics/skills/tree/34040c9c568585f6929bedeaad110ad08f079624/skills/frontend-design), Apache-2.0; se conservan `SKILL.md` y licencia sin cambios |
@@ -72,7 +72,7 @@ cdbbcb68d3e842d3e52e27edccef55e6fe98ce3cdbc90cd79894323b029efb50  engram_3.7.2_l
 | CodeGraph MCP histórico | [Autenticación remota oficial](https://codegraph.ru/docs/en/integrations/REMOTE_MCP_AUTH.html); endpoint usado en la preparación inicial, sustituido el 27-09-2026 por la entrada local desactivada `codegraph serve --mcp` elegida por el usuario |
 
 La política Engram y la statusline son locales. Ponytail usa el paquete oficial
-fijado en la configuración. Engram no sustituye todas las funciones del plugin
+fijado en el lock de `ponytail-session`. Engram no sustituye todas las funciones del plugin
 oficial. Al actualizar OpenCode o Engram hay que validar hooks, instrucciones MCP
 y parámetros. Las fuentes de permisos, modelos y acceso SSH están en el
 [contraste actualizado](contraste-dotfiles.md#fuentes).

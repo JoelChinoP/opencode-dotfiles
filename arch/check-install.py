@@ -106,13 +106,19 @@ exec "{real_mv}" "$@"
         (slides_package / "package.json").write_text(json.dumps({"name": "pptxgenjs", "version": "4.0.1"}))
         (slides_package / "index.js").write_text('module.exports = class { get version() { return "4.0.1"; } };\n')
 
-        # Solo esta dependencia se instala desde cero. El doble de npm no usa red.
+        # El doble de npm no usa red.
         npm = binaries / "npm"
         npm.write_text('''#!/usr/bin/env python3
 from pathlib import Path
 import json, sys
 assert sys.argv[1:3] == ["ci", "--prefix"] and "--ignore-scripts" in sys.argv
 stage = Path(sys.argv[3])
+if stage.name == "ponytail-session":
+    assert json.loads((stage / "package.json").read_text())["dependencies"] == {"@dietrichgebert/ponytail": "5.3.3"}
+    package = stage / "node_modules/@dietrichgebert/ponytail"
+    package.mkdir(parents=True)
+    (package / "package.json").write_text(json.dumps({"version": "5.3.3"}))
+    sys.exit()
 assert json.loads((stage / "package.json").read_text())["dependencies"] == {"modern-web-guidance": "1.0.2"}
 cli = stage / "node_modules/.bin/modern-web-guidance"
 cli.parent.mkdir(parents=True)
@@ -174,7 +180,7 @@ with (Path.home() / "npm-calls").open("a") as stream:
             assert (backup / "ponytail-env").exists()
             assert (backup / "ponytail-config.json").exists()
             assert json.loads(ponytail_config.read_text()) == {"defaultMode": "lite", "quietStartup": True}
-            assert (config_dir / ".ponytail-active").read_text().strip() == "lite"
+            assert not (config_dir / ".ponytail-active").exists()
             assert not (config_dir / "plugins/ponytail").exists()
             assert rc.is_symlink()
             assert "export PONYTAIL_DEFAULT_MODE=lite" in env_file.read_text()

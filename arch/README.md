@@ -91,9 +91,9 @@ El script realiza, en orden:
    contenido del perfil anterior al respaldo, incluso si la carpeta es un symlink.
    Intercambia los perfiles con renames en el mismo
    filesystem y restaura el anterior si falla el segundo movimiento.
-7. Fija `lite` en `opencode/.ponytail-active`, `ponytail/config.json` y
+7. Fija `lite` en `ponytail/config.json` y
    `PONYTAIL_DEFAULT_MODE`; respalda la configuración y el entorno anteriores.
-   OpenCode resuelve el paquete oficial `@dietrichgebert/ponytail@5.3.3` al cargar.
+   El staging instala `@dietrichgebert/ponytail@5.3.3` con el lock de `ponytail-session`.
 8. Añade `oc` y `oc-last` en Bash/Zsh sin duplicarlos al reinstalar; retira los
    aliases simples y el monitor instalados por la versión anterior.
 9. Si Herdr estable >= 0.9.1 está en el PATH, ejecuta su integración oficial para
@@ -217,9 +217,9 @@ el uso normal de la TUI por SSH.
   Actívalo solo en el proyecto que lo necesite, con el ejecutable disponible y su
   contexto preparado. Esta elección sustituye el endpoint remoto de codegraph.ru
   usado en la preparación inicial.
-- Las reglas de Ponytail se aplican con el plugin oficial. La instalación activa
+- Las reglas oficiales de Ponytail se aplican por sesión. La instalación activa
   `lite`; `/ponytail` sin argumento conserva el nivel activo, y
-  `/ponytail lite|full|ultra|off` cambia el nivel compartido entre conversaciones.
+  `/ponytail lite|full|ultra|off` cambia solo la conversación actual.
 - La statusline de subagentes vive en `templates/plugins/subagent-statusline.v2/`
   y se registra en `cli.json` como plugin de TUI; no consume contexto del modelo y
   solo muestra información en la interfaz.
@@ -253,25 +253,18 @@ añaden después de las globales y gana la última regla que coincide.
 
 ### Ponytail y PONYTAIL_DEFAULT_MODE
 
-El plugin oficial lee primero `~/.config/opencode/.ponytail-active`. Si falta o
-no contiene un nivel válido, resuelve `PONYTAIL_DEFAULT_MODE` →
-`~/.config/ponytail/config.json` (`defaultMode`) → `full`.
-Las rutas respetan `XDG_CONFIG_HOME`. El instalador fija `lite` en ambos archivos
-y en la shell, guardando los valores anteriores en el respaldo:
+En OpenCode, `ponytail-session` consulta `ctx.storage` por `sessionID` en cada
+turno y compactación. Sin selección explícita usa el valor de `/ponytail default
+<nivel>` o `lite`. El archivo anterior `.ponytail-active` se ignora.
+Para otros clientes, el instalador conserva la configuración base `lite` en
+`ponytail/config.json` y en la shell, respaldando los valores anteriores:
 
 - zsh: `~/.zshenv` (o `$ZDOTDIR/.zshenv`)
 - bash: `~/.bashrc`
 - otros: `~/.profile`
 
-No hace falta iniciar un chat para dejarlo activo. Para cambiar el nivel desde
-la terminal, sin consumir tokens ni reiniciar OpenCode:
-
-```sh
-printf 'lite\n' > "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/.ponytail-active"
-```
-
-Sustituye `lite` por `full`, `ultra` u `off`. Se lee en la siguiente petición y
-se comparte entre sesiones. Cambiar solo `defaultMode` no pisa un nivel activo.
+Para volver a la base inicial de OpenCode usa `/ponytail default lite`.
+No cambia niveles seleccionados explícitamente en otros chats.
 
 ### Herdr opcional
 

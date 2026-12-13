@@ -165,7 +165,7 @@ install -m 755 "$work/slides-node" "$install_dir/bin/slides-node"
 
 cp "$root/templates/opencode.jsonc" "$root/templates/cli.json" "$root/templates/AGENTS.md" "$root/templates/skills-lock.json" "$stage/"
 cp -R "$root/templates/plugins" "$root/templates/skills" "$stage/"
-printf 'lite\n' > "$stage/.ponytail-active"
+npm ci --prefix "$stage/plugins/ponytail-session" --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error
 # La conexión al servicio pertenece al runtime, no al perfil de agentes.
 if [[ -f $config_dir/service.json ]]; then cp "$config_dir/service.json" "$stage/"; fi
 python -I - "$stage" "$engram" "$config_dir" "$service_port" <<'PY'

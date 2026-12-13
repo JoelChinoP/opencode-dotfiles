@@ -1,15 +1,14 @@
-// node arch/check-ponytail.mjs /ruta/al/paquete — sin servicio ni llamadas a modelos.
+// node arch/check-ponytail.mjs /ruta/ponytail-session — sin servicio ni llamadas a modelos.
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 
-assert.ok(process.argv[2], "Indica el directorio del paquete oficial Ponytail 5.3.3");
+assert.ok(process.argv[2], "Indica el directorio instalado de ponytail-session");
 const packageRoot = resolve(process.argv[2]);
 const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
-assert.equal(manifest.name, "@dietrichgebert/ponytail");
-assert.equal(manifest.version, "5.3.3");
+assert.equal(manifest.dependencies["@dietrichgebert/ponytail"], "5.3.3");
 const temporary = mkdtempSync(join(tmpdir(), "ponytail-check-"));
 try {
   process.env.XDG_CONFIG_HOME = temporary;
@@ -22,7 +21,9 @@ try {
   const commands = new Map();
   const skills = new Set();
   const prompts = [];
-  await plugin.setup({
+  const storage = new Map();
+  const setup = () => plugin.setup({
+    storage,
     session: {
       hook: async (name, callback) => hooks.set(name, callback),
       prompt: async (prompt) => prompts.push(prompt),
@@ -30,6 +31,7 @@ try {
     command: { transform: async (callback) => callback({ add: (command) => commands.set(command.name, command) }) },
     skill: { transform: async (callback) => callback({ add: (skill) => skills.add(skill.id) }) },
   });
+  await setup();
   const context = async (sessionID, hook = "context") => {
     const event = { sessionID, system: [] };
     await hooks.get(hook)(event);
@@ -43,14 +45,25 @@ try {
   for (const name of ["ponytail", "ponytail-review", "ponytail-audit", "ponytail-debt", "ponytail-gain", "ponytail-help"]) {
     assert.ok(commands.has(name) && skills.has(name), name);
   }
-  await commands.get("ponytail").execute({ sessionID: "ses_first", prompt: { text: "full" } });
-  assert.match(await context("ses_new"), /level: full/);
-  // Cambiar el archivo global también funciona antes de iniciar un chat.
-  writeFileSync(join(temporary, "opencode/.ponytail-active"), "lite\n");
+  const change = (sessionID, text) => commands.get("ponytail").execute({ sessionID, prompt: { text } });
+  await Promise.all([change("ses_first", "full"), change("ses_new", "off")]);
+  await setup();
+  assert.match(await context("ses_first"), /level: full/);
+  assert.match(await context("ses_first", "compaction"), /level: full/);
+  assert.equal(await context("ses_new"), "");
+  assert.equal(await context("ses_new", "compaction"), "");
   assert.match(await context("ses_next"), /level: lite/);
-  await commands.get("ponytail").execute({ sessionID: "ses_next", prompt: { text: "" } });
-  assert.match(await context("ses_next"), /level: lite/);
-  console.log("OK: Ponytail 5.3.3, lite automático, nivel persistente, seis comandos/skills y compactación.");
+  await change("ses_first", "");
+  await change("ses_new", "");
+  assert.match(await context("ses_first"), /level: full/);
+  assert.match(await context("ses_new"), /level: lite/);
+  await change("ses_first", "default ultra");
+  assert.match(await context("ses_first"), /level: full/);
+  assert.match(await context("ses_last"), /level: ultra/);
+  await commands.get("ponytail-review").execute({ sessionID: "ses_first", prompt: { text: "feature/login" } });
+  assert.match(prompts.at(-1).text, /feature\/login/);
+  assert.throws(() => readFileSync(join(temporary, "opencode/.ponytail-active")), { code: "ENOENT" });
+  console.log("OK: Ponytail 5.3.3, lite automático, aislamiento, recarga, seis comandos/skills y compactación.");
 } finally {
   rmSync(temporary, { recursive: true, force: true });
 }
