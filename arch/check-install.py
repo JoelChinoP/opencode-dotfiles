@@ -83,9 +83,9 @@ exec "{real_mv}" "$@"
 ''')
         move.chmod(0o755)
         install_dir = Path(env["XDG_DATA_HOME"]) / "opencode-dotfiles-v2"
-        engram = install_dir / "bin/engram-3.6.1"
+        engram = install_dir / "bin/engram-3.7.2"
         engram.parent.mkdir(parents=True)
-        engram.write_text('#!/bin/sh\n[ "$*" = version ] || exit 1\necho "engram 3.6.1"\n')
+        engram.write_text('#!/bin/sh\n[ "$*" = version ] || exit 1\necho "engram 3.7.2"\n')
         engram.chmod(0o755)
         playwright_package = install_dir / "tools/playwright-cli-0.1.21/node_modules/@playwright/cli"
         playwright_package.mkdir(parents=True)
@@ -189,6 +189,7 @@ with (Path.home() / "npm-calls").open("a") as stream:
             assert cli["plugins"] == ["./plugins/subagent-statusline.v2", "./plugins/open-editor", "./plugins/image-preview"] + (["./herdr-opencode"] if shell == "zsh" else [])
             # Account Quota: su única entrada (con opciones) y su copia de ejecución llegan intactas en cada instalación.
             config = json.loads((config_dir / "opencode.jsonc").read_text())
+            assert config["mcp"]["servers"]["engram"]["command"] == [str(engram), "mcp", "--tools=agent"]
             assert config["plugins"] == json.loads((root / "templates/opencode.jsonc").read_text())["plugins"]
             assert {p.name: p.read_bytes() for p in (config_dir / "plugins/account-quota").iterdir()} == {
                 p.name: p.read_bytes() for p in (root / "templates/plugins/account-quota").iterdir()}
@@ -238,6 +239,18 @@ with (Path.home() / "npm-calls").open("a") as stream:
             )
             assert result.returncode == 7, result.stderr
             assert result.stdout.splitlines() == arguments, result.stdout
+
+        # Una preferencia de TUI instalada no debe ocultar el diagnóstico de los MCP.
+        cli_path = config_dir / "cli.json"
+        original = cli_path.read_bytes()
+        cli["session"]["permissions"] = "autoaccept"
+        cli_path.write_text(json.dumps(cli))
+        verify = ["bash", str(root / "arch/verify.sh")]
+        result = subprocess.run(verify, env=env, cwd=home, check=True, capture_output=True, text=True)
+        assert "autoaccept" in result.stderr
+        result = subprocess.run([*verify, "--config-dir", config_dir], env=env, cwd=home, capture_output=True, text=True)
+        assert result.returncode != 0 and "session.permissions" in result.stderr
+        cli_path.write_bytes(original)
 
         snapshot = {str(p.relative_to(config_dir)): p.read_bytes() for p in config_dir.rglob("*") if p.is_file()}
         before = target.read_text()

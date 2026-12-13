@@ -1,7 +1,7 @@
 # opencode-dotfiles-v2
 
 Perfil de **OpenCode V2 para Arch Linux**, con Engram, Ponytail oficial y
-statusline local. Versiones de referencia: OpenCode **2.2.0**, Engram **3.6.1**
+statusline local. Versiones de referencia: OpenCode **2.5.0**, Engram **3.7.2**
 y Ponytail **5.3.3**.
 
 | Integración | Estado |
@@ -13,7 +13,7 @@ y Ponytail **5.3.3**.
 | Ponytail oficial V2 | Paquete npm 5.3.3 fijado; `lite` automático y nivel persistente entre conversaciones |
 | subagent-statusline.v2 local | Estado y navegación de subagentes en la TUI |
 | Editores locales | `/open-zed` y `/open-vscode` abren carpetas desde la TUI sin llamar al modelo |
-| Account Quota 1.0.0 local | `/quota`: cuota y saldo de tus cuentas y orden de rutas; lectura experimental de Codex y Claude Code activada |
+| Account Quota 1.0.1 local | `/quota`: cuota y saldo de tus cuentas y orden de rutas; lectura experimental de Codex y Claude Code activada |
 | Herdr | Integración oficial automática si ya está instalado, estable >= 0.9.1 |
 | Documentos, presentaciones y diagramas | `document-files`, `presentation-slides` y `diagram-design`; [arquitectura para presentar o editar](docs/calidad-visual.md) |
 | Desarrollo web | `frontend-design` para diseño visual; `modern-web-guidance` para HTML, CSS, APIs del navegador, accesibilidad y compatibilidad. Guías locales, sin telemetría |
@@ -105,7 +105,11 @@ VS Code estable para Linux (`Code/User/globalStorage/storage.json`).
   otras copias globales o de compatibilidad quedan ocultas hasta autorizarlas.
 - Se prioriza código fuente; leer dependencias y artefactos requiere confirmación.
   La búsqueda se acota por instrucciones, no mediante `watcher.ignore`.
-- Engram: sin captura de prompts, búsquedas de hasta 5 recuerdos y contexto de 8 KiB.
+- Engram: el agente busca antecedentes y guarda decisiones o soluciones duraderas
+  cuando corresponde. El plugin vincula los guardados a la sesión real, sin capturar
+  prompts. Si una consulta de varias palabras no encuentra nada, prueba una vez con
+  coincidencias parciales en el mismo proyecto. `match_mode: "all"` exige todas las
+  palabras. Hasta 5 resultados y 8 KiB de `mem_context`. [Detalles](docs/hallazgos.md#engram-gate-crítico).
 - Títulos: `agents.title.model` usa `opencode/big-pickle`, gratuito y disponible
   desde octubre de 2025. El catálogo lo admite, pero la prueba real con V2.0.8
   recibe HTTP 403 de Zen; véase [verificación](docs/verificacion.md).
@@ -117,12 +121,12 @@ VS Code estable para Linux (`Code/User/globalStorage/storage.json`).
 
 ## Subagentes
 
-Las reglas globales indican primer plano (`background: false`) y esperar el
-resultado; segundo plano solo por solicitud explícita del usuario.
+OpenCode V2.5 ejecuta los subagentes en segundo plano y entrega su resultado
+a la sesión principal.
 
 El panel usa etiquetas en inglés y muestra tarea, agente/modelo, estado y tiempo
-de sesión. Prioriza los subagentes que esperan permiso/respuesta y los que siguen
-trabajando; distingue terminados, interrumpidos y errores. Muestra hasta cinco
+de sesión. Prioriza los subagentes en ejecución, seguidos de los que esperan
+permiso o respuesta; distingue terminados, interrumpidos y errores. Muestra hasta cinco
 filas y se oculta cuando la sesión no tiene subagentes. El tiempo va desde la
 creación hasta el último reposo, o hasta ahora si sigue activo; no es tiempo
 facturado del modelo.

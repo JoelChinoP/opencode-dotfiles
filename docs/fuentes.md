@@ -1,7 +1,7 @@
 # Fuentes primarias y procedencia
 
-Consultadas inicialmente el **20-09-2026**; Engram y Ponytail actualizados el
-**03-11-2026**. Las URLs sustituyen las citas opacas `turn…` del
+Consultadas inicialmente el **20-09-2026**; OpenCode, Engram y Ponytail revisados
+el **11-12-2026**. Las URLs sustituyen las citas opacas `turn…` del
 informe original. Los hechos del runtime se detallan en [verificacion.md](verificacion.md).
 
 ## OpenCode V2
@@ -10,7 +10,7 @@ informe original. Los hechos del runtime se detallan en [verificacion.md](verifi
 | --- | --- |
 | [Configuración V2](https://opencode.ai/v2/docs/config) | Campos nativos y separación global/proyecto |
 | [Migración V1 → V2](https://opencode.ai/v2/docs/migrate-v1) | `prune` ignorado, LSP, `small_model`, cambios de API |
-| [MCP](https://opencode.ai/v2/docs/mcp-servers) | `servers`, `disabled`, OAuth, Code Mode, timeouts, `_meta.sessionID` |
+| [MCP](https://opencode.ai/docs/mcp-servers) | `protocol`, Code Mode, timeouts, `_meta["ai.opencode/sessionID"]` |
 | [Cargar plugins](https://opencode.ai/v2/docs/plugins) | Paquetes locales, discovery y precedencia |
 | [API de plugins](https://opencode.ai/v2/docs/build/plugins) | `setup`, hooks, storage y transforms |
 | [API de plugins TUI](https://opencode.ai/v2/docs/build/plugins/cli) | Slots, cache de sesiones, estado y eventos |
@@ -18,33 +18,38 @@ informe original. Los hechos del runtime se detallan en [verificacion.md](verifi
 | [Compactación](https://opencode.ai/v2/docs/compaction) | `keep.tokens`, `buffer`, checkpoints y defaults |
 | [Diagnóstico](https://opencode.ai/v2/docs/troubleshooting) | Servicio, API y logs |
 | [OpenAPI V2](https://opencode.ai/v2/openapi.json) | Contratos contrastados con 2.0.8 |
-| [Instrucciones MCP en código](https://github.com/anomalyco/opencode/blob/ebb7b76eca82342642c78645109e865614533827/packages/opencode/src/session/system.ts) | Bloques `<mcp_instructions><server name="…">` |
+| [Instrucciones MCP en 2.5.0](https://github.com/anomalyco/opencode/blob/v2.5.0/packages/core/src/mcp/instructions.ts) | Ruta de Code Mode antes del protocolo de cada servidor |
+| [Plugins de servidor](https://opencode.ai/docs/build/plugins/server) | `ctx.tool.transform`, `execute.before`, sesión y compactación |
+| [Claude Agent en 2.5.0](https://github.com/anomalyco/opencode/blob/v2.5.0/packages/core/src/plugin/provider/claude-agent/instructions.ts) | Copia previa de instrucciones y [opción del proveedor](https://github.com/anomalyco/opencode/blob/v2.5.0/packages/core/src/plugin/provider/claude-agent/language-model/system-prompt.ts) |
 
-El paquete Arch instalado es `opencode 2.0.8-1` del repositorio `extra`, verificado
+El paquete Arch de la revisión inicial fue `opencode 2.0.8-1` del repositorio `extra`, verificado
 con `pacman -Q` y `pacman -Si`. [Paquete oficial de Arch](https://archlinux.org/packages/extra/x86_64/opencode/).
 La guía muestra rutas explícitas a archivos que este runtime rechazó; por eso la
 implementación usa directorios de paquete en lugar de copiar esos ejemplos literalmente.
 
 ## Engram
 
-- [Release estable v3.6.1](https://github.com/Gentleman-Programming/engram/releases/tag/v3.6.1),
-  publicada 03-11-2026: correcciones de sesiones, sincronización, búsquedas y Unicode.
+- [Release estable v3.7.2](https://github.com/Gentleman-Programming/engram/releases/tag/v3.7.2):
+  incorpora optimizaciones de arranque, guardado y contexto de [3.7.0](https://github.com/Gentleman-Programming/engram/releases/tag/v3.7.0)
+  y consultas FTS acotadas de [3.7.1](https://github.com/Gentleman-Programming/engram/releases/tag/v3.7.1).
+  El parche 3.7.2 solo cambia empaquetado.
 - [Soporte OpenCode 2.x desde 3.0.0](https://github.com/Gentleman-Programming/engram/releases/tag/v3.0.0).
-- [Plugin upstream V1/V2](https://github.com/Gentleman-Programming/engram/blob/v3.6.1/plugin/opencode/engram.ts):
+- [Plugin upstream V1/V2](https://github.com/Gentleman-Programming/engram/blob/v3.7.2/plugin/opencode/engram.ts):
   ofrece `server` y `setup`. Conservamos la política local para evitar la captura
   automática de prompts y los guardados obligatorios después de compactar.
-- [Política de actualización y rollback](https://github.com/Gentleman-Programming/engram/blob/v3.6.1/docs/RELEASE-POLICY.md):
+- [Política de actualización y rollback](https://github.com/Gentleman-Programming/engram/blob/v3.7.2/docs/RELEASE-POLICY.md):
   respaldo y validación antes de adoptar un nuevo core.
-- [Checksums oficiales](https://github.com/Gentleman-Programming/engram/releases/download/v3.6.1/checksums.txt).
-- Contrato MCP comprobado contra el binario: 23 herramientas en `--tools=agent`,
+- [Checksums oficiales](https://github.com/Gentleman-Programming/engram/releases/download/v3.7.2/checksums.txt).
+- [Contrato MCP](https://github.com/Gentleman-Programming/engram/blob/v3.7.2/internal/mcp/mcp.go)
+  comprobado contra el binario: 23 herramientas en `--tools=agent`, `mem_search.match_mode`,
   `mem_save.capture_prompt`, `mem_context.compact/max_bytes`,
   `mem_session_start.directory` y `mem_update.expected_project`.
 
 SHA-256 fijados en `arch/install.sh`:
 
 ```text
-b06d6436ce5c7f1e838b9ec454870e7ec9e5b3e0f89b6edc5e5d2e41fe13edcf  engram_3.6.1_linux_amd64.tar.gz
-14fce398ebdaed8b11d6116f4c14795f77ed5d160e74de0ae3f9a77a01e390bc  engram_3.6.1_linux_arm64.tar.gz
+8db9d5db1c1574b8b830aac4ffbe86c024014aed6b9a3f0406ac3361a152cdf0  engram_3.7.2_linux_amd64.tar.gz
+cdbbcb68d3e842d3e52e27edccef55e6fe98ce3cdbc90cd79894323b029efb50  engram_3.7.2_linux_arm64.tar.gz
 ```
 
 ## Otros componentes

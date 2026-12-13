@@ -81,38 +81,106 @@ assert.equal(elapsed(childSessions[3], true, 125000), "2m 5s");
 
 // --- Engram: política crítica, límite de contexto y sustitución del protocolo ---
 const hooks = new Map();
+const sessionID = "ses_real";
+const directory = "/workspace/active project";
+const calls = [];
+const missing = new Error(JSON.stringify({ error_code: "unknown_session", invalid_session_id: sessionID }));
+let writeError = missing;
+const write = async (input) => {
+  calls.push(input);
+  if (writeError) throw writeError;
+  return { output: { id: 1 } };
+};
+const tools = {
+  engram_mem_current_project: { execute: async (input) => {
+    assert.deepEqual(input, { directory });
+    return { output: { project: "active" } };
+  } },
+  engram_mem_session_start: { execute: async (input) => { calls.push(input); writeError = null; } },
+  engram_mem_save: { execute: write },
+  engram_mem_session_summary: { execute: write },
+  engram_mem_search: { execute: async (input) => {
+    calls.push(input);
+    const output = { project: "test" };
+    if (input.match_mode === "any" || input.query === "exact hit") output.results = [{ id: 1 }];
+    return { output };
+  } },
+};
 await engram.setup({
-  session: { hook: async (name, callback) => hooks.set(name, callback) },
-  tool: { hook: async (name, callback) => hooks.set(name, callback) },
+  session: {
+    hook: async (name, callback) => hooks.set(name, callback),
+    get: async (input) => {
+      assert.equal(input.sessionID, sessionID);
+      return { location: { directory } };
+    },
+  },
+  tool: {
+    hook: async (name, callback) => hooks.set(name, callback),
+    transform: (apply) => apply({ get: (id) => tools[id], update: (id, edit) => edit(tools[id]), namespace() {} }),
+  },
 });
+const route = 'Use tools from this server through `execute` under `tools["engram"]`.';
 const event = {
-  sessionID: "ses_real",
-  system: [{ type: "text", text: '<mcp_instructions><server name="engram">MANDATORY save every turn</server><server name="other">keep me</server></mcp_instructions>' }],
+  sessionID,
+  model: { providerID: "claude-agent" },
+  options: { claudeCodeInstructions: 'Project rules\n<server name="engram">MANDATORY save every turn</server>' },
+  system: [{ type: "text", text: `<mcp_instructions><server name="engram">\n    ${route}\n    MANDATORY save every turn</server><server name="other">keep me</server></mcp_instructions>` }],
 };
 hooks.get("context")(event);
 assert.doesNotMatch(event.system[0].text, /MANDATORY/);
+assert.ok(event.system[0].text.includes(route));
 assert.match(event.system[0].text, /keep me/);
 assert.match(event.system[1].text, /ses_real/);
+assert.doesNotMatch(event.options.claudeCodeInstructions, /MANDATORY|`execute`/);
+assert.ok(event.options.claudeCodeInstructions.startsWith("Project rules"));
+assert.ok(event.options.claudeCodeInstructions.endsWith(event.system[1].text));
+const compaction = { ...event, system: [], options: { claudeCodeInstructions: "Summarize" } };
+hooks.get("compaction")(compaction);
+assert.ok(compaction.options.claudeCodeInstructions.endsWith(compaction.system[0].text));
+assert.deepEqual(calls, []);
+const before = hooks.get("execute.before");
 const read = { tool: "engram_mem_context", input: { project: "test", max_bytes: 65536 } };
-hooks.get("execute.before")(read);
+await before(read);
 assert.deepEqual(read.input, { project: "test", compact: true, max_bytes: 8192 });
 read.input.max_bytes = 1024;
-hooks.get("execute.before")(read);
+await before(read);
 assert.equal(read.input.max_bytes, 1024);
 const unrelated = { tool: "other", input: { max_bytes: 65536 } };
-hooks.get("execute.before")(unrelated);
+await before(unrelated);
 assert.equal(unrelated.input.max_bytes, 65536);
 
-for (const capture_prompt of [undefined, true, false]) {
-  const save = { tool: "engram_mem_save", input: { content: "decisión durable", capture_prompt } };
-  hooks.get("execute.before")(save);
-  assert.equal(save.input.capture_prompt, false);
-  assert.equal(save.input.content, "decisión durable");
+async function invoke(tool, input) {
+  const event = { tool, input, sessionID };
+  await before(event);
+  return tools[tool].execute(event.input, { sessionID });
 }
+const save = { title: "Causa", content: "decisión durable", session_id: "ses_other", capture_prompt: true };
+const bound = { ...save, project: "active", session_id: sessionID, capture_prompt: false };
+await invoke("engram_mem_save", save);
+assert.deepEqual(calls.splice(0), [bound, { id: sessionID, directory }, bound]);
+await invoke("engram_mem_session_summary", { content: "handoff", project: "confirmed" });
+assert.deepEqual(calls.splice(0), [{ content: "handoff", project: "confirmed", session_id: sessionID }]);
+await invoke("engram_mem_session_start", { id: "ses_other", directory: "/another/project" });
+assert.deepEqual(calls.splice(0), [{ id: sessionID, directory }]);
+for (const error of [new Error("timeout"), new Error('{"error_code":"unknown_session","invalid_session_id":"ses_other"}')]) {
+  writeError = error;
+  await assert.rejects(invoke("engram_mem_save", { ...save, capture_prompt: undefined }), error);
+  assert.deepEqual(calls.splice(0), [bound]);
+}
+tools.engram_mem_current_project.execute = async () => ({ output: { project: "", error_hint: "ambiguous project" } });
+await assert.rejects(invoke("engram_mem_save", save), /ambiguous project/);
+assert.deepEqual(calls, []);
 for (const [requested, expected] of [[undefined, 5], [20, 5], [2, 2], [0, 5], [-1, 5]]) {
-  const search = { tool: "engram_mem_search", input: { query: "historia", limit: requested } };
-  hooks.get("execute.before")(search);
-  assert.deepEqual(search.input, { query: "historia", limit: expected });
+  await invoke("engram_mem_search", { query: "historia", limit: requested });
+  assert.deepEqual(calls.splice(0), [{ query: "historia", limit: expected, response_format: "compact" }]);
+}
+const query = { query: "cache missing", project: "test", type: "bugfix", limit: 2 };
+const compact = { ...query, response_format: "compact" };
+assert.equal((await invoke("engram_mem_search", query)).output.results[0].id, 1);
+assert.deepEqual(calls.splice(0), [compact, { ...compact, match_mode: "any" }]);
+for (const options of [{ match_mode: "all" }, { all_projects: true }, { scope: "personal" }, { query: "exact hit" }]) {
+  await invoke("engram_mem_search", { ...query, ...options });
+  assert.deepEqual(calls.splice(0), [{ ...compact, ...options }]);
 }
 
 // Casos de política según el matching documentado V2; no simula su scanner shell.
@@ -153,6 +221,9 @@ assert.equal(cli.session.permissions, "prompt");
 assert.ok(typeof cli.debug.turn_tokens === "boolean" || cli.debug.turn_tokens === "verbose", "debug.turn_tokens debe ser boolean o verbose");
 assert.deepEqual(config.mcp.servers.codegraph, {
   type: "local", command: ["codegraph", "serve", "--mcp"], disabled: true,
+});
+assert.deepEqual(config.mcp.servers.engram, {
+  type: "local", protocol: "legacy", command: ["engram", "mcp", "--tools=agent"], disabled: false,
 });
 assert.equal(config.agent, undefined);
 assert.deepEqual(Object.keys(config.providers), ["openai"]);

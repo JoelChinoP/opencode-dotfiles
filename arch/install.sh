@@ -52,23 +52,24 @@ cleanup() {
 trap cleanup EXIT
 
 # Versión estable fijada: actualizar versión y checksums juntos tras verificar.
+engram_version=3.7.2
 case "$(uname -m)" in
-  x86_64) arch=amd64; checksum=b06d6436ce5c7f1e838b9ec454870e7ec9e5b3e0f89b6edc5e5d2e41fe13edcf ;;
-  aarch64) arch=arm64; checksum=14fce398ebdaed8b11d6116f4c14795f77ed5d160e74de0ae3f9a77a01e390bc ;;
+  x86_64) arch=amd64; checksum=8db9d5db1c1574b8b830aac4ffbe86c024014aed6b9a3f0406ac3361a152cdf0 ;;
+  aarch64) arch=arm64; checksum=cdbbcb68d3e842d3e52e27edccef55e6fe98ce3cdbc90cd79894323b029efb50 ;;
   *) echo 'Arquitectura sin binario Engram verificado.' >&2; exit 1 ;;
 esac
-engram="$install_dir/bin/engram-3.6.1"
+engram="$install_dir/bin/engram-$engram_version"
 if [[ ! -x $engram ]]; then
-  archive="engram_3.6.1_linux_${arch}.tar.gz"
+  archive="engram_${engram_version}_linux_${arch}.tar.gz"
   curl --fail --location --silent --show-error --retry 2 --connect-timeout 15 --max-time 180 \
-    "https://github.com/Gentleman-Programming/engram/releases/download/v3.6.1/$archive" -o "$stage/$archive"
+    "https://github.com/Gentleman-Programming/engram/releases/download/v$engram_version/$archive" -o "$stage/$archive"
   printf '%s  %s\n' "$checksum" "$stage/$archive" | sha256sum --check --status
   tar -xzf "$stage/$archive" -C "$stage" engram
   install -m 755 "$stage/engram" "$engram"
   rm -- "$stage/$archive" "$stage/engram"
 fi
 
-[[ $("$engram" version) == 'engram 3.6.1' ]] || { echo 'Binario Engram inválido.' >&2; exit 1; }
+[[ $("$engram" version) == "engram $engram_version" ]] || { echo 'Binario Engram inválido.' >&2; exit 1; }
 
 # Playwright CLI queda aislado del prefijo npm global. El lockfile fija también
 # playwright/playwright-core y --ignore-scripts evita hooks de instalación.

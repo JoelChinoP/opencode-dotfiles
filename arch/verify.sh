@@ -12,7 +12,9 @@ esac
 for script in "$root"/arch/*.sh; do bash -n "$script"; done
 node --check "$config_dir/plugins/engram/index.js"
 for file in "$config_dir"/plugins/account-quota/*.js; do node --check "$file"; done
-python -I - "$config_dir" <<'PY'
+# Con --live, diagnosticar también el servicio si el perfil instalado está desfasado.
+profile_status=0
+python -I - "$config_dir" "${1:-}" <<'PY' || profile_status=$?
 import hashlib, json, os, pathlib, shutil, subprocess, sys
 root = pathlib.Path(sys.argv[1])
 config = json.loads((root / "opencode.jsonc").read_text())
@@ -45,12 +47,18 @@ plugin = root / "plugins/engram"
 manifest = json.loads((plugin / "package.json").read_text())
 assert (plugin / manifest.get("exports", {}).get(".", "./index.js")).is_file()
 cli = json.loads((root / "cli.json").read_text())
-assert cli["session"]["permissions"] == "prompt"
+mode = cli["session"]["permissions"]
+if sys.argv[2] != "--config-dir" and mode == "autoaccept":
+    print("TUI instalada: autoaccept activo; la plantilla usa prompt.", file=sys.stderr)
+else:
+    assert mode == "prompt", f"session.permissions: se esperaba prompt, se recibió {mode!r}"
 turn_tokens = cli.get("debug", {}).get("turn_tokens", False)
 assert isinstance(turn_tokens, bool) or turn_tokens == "verbose", "debug.turn_tokens debe ser boolean o verbose"
 service = json.loads((root / "service.json").read_text())
 assert service["hostname"] == "127.0.0.1"
-assert type(service.get("port")) is int and 0 < service["port"] <= 65535, "service.json necesita un puerto fijo"
+drift = []
+if type(service.get("port")) is not int or not 0 < service["port"] <= 65535:
+    drift.append("service.json necesita un puerto fijo")
 for entry in ("./plugins/subagent-statusline.v2", "./plugins/open-editor", "./plugins/image-preview"):
     assert entry in cli["plugins"], entry
     plugin = root / entry
@@ -133,10 +141,16 @@ assert slides_wrapper.is_file() and os.access(slides_wrapper, os.X_OK)
 slides_version = subprocess.check_output([slides_wrapper, "-p", 'new (require("pptxgenjs"))().version'], text=True, timeout=30).strip()
 assert slides_version == entries["presentation-slides"]["runtime"]["version"], slides_version
 
-binary = servers["engram"]["command"][0]
+binary, *args = servers["engram"]["command"]
+assert pathlib.Path(binary).is_absolute() and args == ["mcp", "--tools=agent"], "Comando MCP Engram inválido"
 version = subprocess.check_output([binary, "version"], text=True, timeout=15).strip()
-assert version == "engram 3.6.1", version
-print(f"OK: configuración V2, {len(expected_skills)} skills fijadas, consulta web local, runtime PPTX, fuentes, Graphviz, Playwright CLI, Account Quota, Ponytail 5.3.3 y Engram 3.6.1.")
+if version != "engram 3.7.2":
+    drift.append(f"se esperaba engram 3.7.2, instalado: {version}")
+if servers["engram"].get("protocol") != "legacy":
+    drift.append("falta protocol: legacy en el MCP Engram")
+if drift:
+    raise SystemExit("Diferencias con la plantilla: " + "; ".join(drift))
+print(f"OK: configuración V2, {len(expected_skills)} skills fijadas, consulta web local, runtime PPTX, fuentes, Graphviz, Playwright CLI, Account Quota, Ponytail 5.3.3 y Engram 3.7.2.")
 PY
 if $live; then
   opencode service status
@@ -168,7 +182,8 @@ print("Plugins servidor:", {name: plugins.get(name) for name in ("engram", "pony
 print("MCP:", servers)
 print("Skills administradas:", sorted(set(skills) & managed_skills))
 if not ready:
-    raise SystemExit("Integración pendiente. Revisa opencode mcp list; autentica Context7 en /mcps si lo solicita.")
+    raise SystemExit("Integración pendiente. Revisa opencode api get /api/mcp; autentica Context7 en /mcps si lo solicita.")
 print("OK: plugins Engram, Ponytail y Account Quota activos y conexiones MCP. Abre la TUI para ver la statusline y /quota.")
 PY
 fi
+exit "$profile_status"

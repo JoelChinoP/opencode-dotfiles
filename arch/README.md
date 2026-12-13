@@ -10,7 +10,7 @@ sudo pacman -Syu --needed opencode python nodejs npm curl tar coreutils git ripg
 opencode --version
 ```
 
-Debe ser OpenCode **V2**; la instalación actual está verificada con `2.2.0`
+Debe ser OpenCode **V2**; el perfil se ha probado con `2.5.0`
 (las pruebas iniciales se hicieron con `2.0.8`). `pacman -Si opencode`
 permite comprobar la versión ofrecida por tu mirror. No se usa AUR ni paru.
 Python se usa con su biblioteca estándar y `-I`; no se activa ningún venv ni se
@@ -30,11 +30,11 @@ no se exportará `VIRTUAL_ENV` ni se añadirá un venv al `PATH`. `uv` no se ins
 por anticipado.
 
 Engram no está en los repositorios oficiales consultados. El instalador sigue el
-método oficial de archivo binario: **3.6.1 estable**, Linux amd64/arm64 y SHA-256
+método oficial de archivo binario: **3.7.2 estable**, Linux amd64/arm64 y SHA-256
 fijado. Lo guarda en:
 
 ```text
-${XDG_DATA_HOME:-$HOME/.local/share}/opencode-dotfiles-v2/bin/engram-3.6.1
+${XDG_DATA_HOME:-$HOME/.local/share}/opencode-dotfiles-v2/bin/engram-3.7.2
 ```
 
 El MCP usa esa ruta absoluta generada. No depende del `engram` antiguo de tu PATH
@@ -209,7 +209,9 @@ el uso normal de la TUI por SSH.
 - Context7 funciona sin clave en la prueba realizada. Si solicita autenticación,
   usa `/mcps`, selecciona Context7 e inicia sesión. No se guarda ninguna clave
   en el repositorio; la autenticación depende del servidor y sus límites.
-- Engram debe aparecer `connected`; usa `--tools=agent` (23 herramientas en 3.6.1).
+- Engram debe aparecer `connected`; usa `--tools=agent` (23 herramientas en 3.7.2,
+  dos denegadas por permisos). `protocol: "legacy"` inicia el protocolo 2025-11-25
+  directamente, sin lanzar un segundo proceso para probar `server/discover`.
 - CodeGraph debe aparecer `disabled`. La entrada es local:
   `codegraph serve --mcp`. El perfil no instala el binario ni genera índices.
   Actívalo solo en el proyecto que lo necesite, con el ejecutable disponible y su
@@ -368,6 +370,9 @@ se informa y deja el respaldo disponible, sin intentar cambios de base de datos
 ni reinicios adicionales para ocultarlo.
 
 `--live` comprueba el servidor y los MCPs del directorio desde el que lo ejecutas.
+Informa de `autoaccept` si lo seleccionaste en la TUI; `--config-dir` exige `prompt`.
+Si el puerto o la versión de Engram difieren, muestra también el estado del servicio
+y devuelve error por las diferencias con el perfil.
 Una configuración local del proyecto puede cambiar el perfil global. Para aislar
 ese caso, usa un directorio sin configuración de proyecto.
 Si algún plugin falla al cargar, `--live` muestra su ID o su origen, incluso si el
@@ -383,8 +388,20 @@ shellcheck arch/*.sh
 ## Actualizaciones
 
 Actualiza OpenCode con pacman. Engram está fijado: al cambiar su versión, actualiza
-también los checksums del instalador y comprueba la política con `node arch/check.mjs`
-y el perfil instalado con `bash arch/verify.sh --live`.
+también los checksums del instalador, prueba la migración sobre una copia SQLite
+y comprueba los contratos MCP, la política con `node arch/check.mjs` y el perfil
+instalado con `bash arch/verify.sh --live`.
+
+Para aplicar **solo la corrección del plugin** sobre este perfil con Engram 3.6.1,
+desde la raíz del repositorio y si no personalizaste el plugin:
+
+```sh
+install -m 600 templates/plugins/engram/index.js "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins/engram/index.js"
+```
+
+Usa `/reload` para forzar la recarga. Esto conserva el binario y tus proveedores.
+La actualización completa a 3.7.2 usa el instalador del apartado 2, que reemplaza
+el perfil y respalda la base antes de que el nuevo binario la abra.
 
 Para actualizar Playwright cambia juntos `templates/tools/playwright-cli/`, la
 skill vendorizada, su `UPSTREAM.md` y `skills-lock.json`; ejecuta `npm ci` en un
@@ -410,10 +427,10 @@ config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 backup="/ruta/al/respaldo/install.XXXXXXXX"
 mv "$config_dir" "${config_dir}.v2-apartado-$(date +%s)"
 mv "$backup/opencode" "$config_dir"
-opencode service restart
 ```
 
-Una base migrada por Engram 2 no debe abrirse a ciegas con Engram 1. Para volver
-a Engram 1, conserva aparte la carpeta Engram actual completa (DB/WAL/SHM) y
-restaura `engram.db` del respaldo con todos sus procesos detenidos. Los recuerdos
+Engram 3.7 añade la columna `org`. Para volver a 3.6.1, **antes de arrancar el
+servicio anterior**, conserva aparte la carpeta Engram actual completa (DB/WAL/SHM)
+y restaura `engram.db` del respaldo con todos sus procesos detenidos. Los recuerdos
 creados después del respaldo no están en esa copia; expórtalos primero si los necesitas.
+Cuando perfil y base vuelvan a ser compatibles, ejecuta `opencode service start`.

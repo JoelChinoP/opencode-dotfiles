@@ -70,51 +70,49 @@ Las referencias siguientes a 2.0.0/4.10.0 describen la implementación anterior.
 
 ## Engram: gate crítico
 
-El plugin previo no solo inyectaba instrucciones: guardaba prompts, capturaba
-resultados de subagentes, consultaba recordatorios y recuperaba memoria al compactar.
-Una regla en AGENTS.md no detendría esas llamadas programadas.
+**Revisión 11-12-2026, OpenCode 2.5.0 y Engram 3.7.2.** El agente decide cuándo
+usar memoria. Se sustituyó el baremo numérico por casos explícitos: peticiones del
+usuario, antecedentes necesarios, decisiones y soluciones reutilizables. Ningún
+hook guarda conversaciones, resultados de herramientas ni resúmenes por turno.
 
-Este adaptador **no inicia HTTP, no captura prompts ni tool outputs y no lee/escribe
-memoria automáticamente**. OpenCode inicia únicamente el proceso MCP solicitado.
-La continuidad inmediata se conserva con la compactación nativa; las memorias
-durables son llamadas explícitas del agente cuando pasan el gate.
-
-Además, Engram 2.0.0 anuncia en su propio `initialize.instructions` saves proactivos
-y resúmenes obligatorios. El hook V2 sustituye solo esa sección del servidor
-`engram` por una referencia a la política local. Así no permanecen dos protocolos
-contradictorios. No cambia las instrucciones de otros servidores.
+El hook anterior eliminaba junto con `initialize.instructions` la línea que
+explica cómo acceder a `tools["engram"]` desde Code Mode. Además, `claude-agent`
+ya había copiado las instrucciones originales en `claudeCodeInstructions`. El
+plugin conserva la ruta, sustituye el protocolo de Engram en ambas representaciones
+y respeta las instrucciones de otros servidores. La copia es un detalle de V2.5:
+hay que volver a comprobarlo cuando cambie el proveedor.
 
 ### Lecturas
 
-- Cero llamadas por comenzar una tarea, detectar un repositorio o terminar un turno.
-- Buscar cuando falta historia necesaria o el usuario refiere una decisión previa.
-- Primero `mem_search`, hasta 5 resultados (límite aplicado por el hook); abrir
-  solo observaciones relevantes.
-- `mem_context` solo ante recuperación insuficiente. El hook fija `compact=true`
-  y limita `max_bytes` a 8192 antes de ejecutarlo, respetando presupuestos menores.
+- `mem_current_project({})` informa del directorio del MCP. Si difiere de la
+  sesión, `mem_current_project({directory})` ayuda a contrastarlos, pero **no
+  cambia** el directorio de búsqueda. Para leer otro proyecto hace falta confirmar
+  su nombre en Engram. Un repositorio nuevo admite lecturas implícitas aunque un
+  filtro explícito devuelva `unknown_project`.
+- `mem_search` pide hasta 5 resultados compactos. Engram exige por defecto todas
+  las palabras. Si no hay resultados para varias palabras, el plugin prueba una
+  sola vez `match_mode: "any"` con los mismos filtros. Si se especificó el modo,
+  `all_projects: true` o `scope: "personal"`, no amplía la consulta. No cambia de
+  proyecto ni crea sesiones para recuperar una lectura.
+- Abrir solo IDs relevantes con `mem_get_observation`. `mem_context` queda para
+  recuperación, con `compact=true` y hasta 8192 bytes.
 
 ### Escrituras
 
-Puntuación orientativa del informe: valor entre sesiones +3, decisión/contrato +3,
-causa no obvia +2, seguridad/datos +2, costoso de redescubrir +2, preferencia
-persistente explícita +3; ya documentado −2, temporal −3, útil solo en el turno −2.
-Guardar si suma ≥4 o el usuario pide expresamente recordar algo.
-
-- `topic_key` estable para evolución, `mem_update` para un ID conocido.
-- Antes de la primera escritura, registrar una vez el ID real de OpenCode con
-  `mem_session_start`; saves/resúmenes usan ese `session_id` explícito.
-- No asumir que `_meta.sessionID` de OpenCode registra por sí solo una sesión en
-  Engram. La release advierte ambigüedad con sesiones raíz antiguas (#1242).
-- Resumir solo un cierre significativo/traspaso durable, no cada respuesta.
-- Cerrar la sesión registrada con `mem_session_end` cuando realmente termine.
+- OpenCode envía `_meta["ai.opencode/sessionID"]`, pero eso no registra una sesión.
+  Si hay varias sesiones abiertas, omitir el ID puede hacer fallar el guardado.
+  El plugin fija el ID real en `mem_save` y `mem_session_summary`. Si se mueve
+  una sesión, Engram conserva el primer proyecto asociado al ID. Por eso, salvo
+  selección explícita, el plugin consulta `mem_current_project` con el directorio
+  de la sesión para cada escritura y la interrumpe si no lo puede resolver. Solo ante
+  `unknown_session` **del mismo ID** registra la sesión con su directorio absoluto
+  y repite la operación una vez. No reintenta errores de proyecto, permisos,
+  transporte ni guardados parciales. Un fallo no equivale a un guardado.
+- `topic_key` estable para evolución, `mem_update` con `expected_project` del
+  recuerdo para un ID conocido. Resumir solo traspasos duraderos y cerrar la
+  sesión únicamente cuando termine: `mem_session_start` no reabre una ya cerrada.
 - `mem_save_prompt` y `mem_capture_passive` quedan denegados por configuración.
-- `mem_save` recibe siempre `capture_prompt: false` desde el hook, incluso si
-  el modelo intenta activarlo. Esto cierra la vía interna de captura de Engram.
-
-El gate semántico y los presupuestos son **instrucciones al modelo**, no un contador
-de llamadas infalible. Sí son controles ejecutables el límite de `mem_context`,
-los permisos y la ausencia de captura automática. Añadir un clasificador externo
-para decidir si cada memoria es «crítica» agregaría inferencia y complejidad.
+  El hook fuerza `capture_prompt: false` también en el reintento.
 
 ## Ponytail y statusline restaurados
 

@@ -25,8 +25,8 @@
 - Context7: solo para documentación externa/versionada que falte en el contexto
   o una API incierta. Reutiliza el `libraryId`, consulta un tema concreto y no
   repitas consultas ya resueltas. No envíes secretos ni código privado.
-- Engram: aplica la política crítica del plugin local; cero llamadas en tareas
-  triviales. El repositorio es la fuente de verdad de su configuración y código.
+- Engram: aplica la política del plugin local. Atiende peticiones de guardar o
+  buscar incluso en tareas breves. El repositorio es la fuente de verdad del código.
 - Usa búsqueda web cuando necesites información reciente o localizar una fuente
   primaria. Si ya tienes la URL exacta, usa `webfetch`.
 - Ejecuta las comprobaciones del proyecto relevantes para el cambio (lint,

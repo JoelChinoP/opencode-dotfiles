@@ -1,5 +1,43 @@
 # Verificación del perfil Arch
 
+## OpenCode 2.5.0 y Engram 3.7.2 — 11-12-2026
+
+- **Reproducción con 3.6.1 y 3.7.2** en bases desechables. Dos sesiones del
+  mismo proyecto hacían fallar `mem_save` sin ID. Un ID sin registrar daba
+  `unknown_session` incluso con `_meta["ai.opencode/sessionID"]`. Una palabra
+  ausente bastaba para que `mem_search` no devolviese un recuerdo existente.
+  Con 3.7.2, reutilizar un ID registrado en otro proyecto guardaba allí la
+  observación, incluso tras repetir `mem_session_start` en el directorio nuevo.
+  Ambos binarios rechazaron `server/discover` y negociaron `2025-11-25` con
+  `initialize`. Se comprobaron las 23 herramientas del perfil `agent`.
+- **Migración**: SHA-256 de la descarga amd64 validado contra `checksums.txt` y
+  los metadatos de GitHub. Se cotejó también el digest arm64, sin ejecutar ARM.
+  En una copia temporal creada con SQLite Backup API apareció `observations.org`.
+  `integrity_check=ok` antes y después; sin diferencias en recuentos, IDs, proyectos,
+  títulos, contenido ni claves de tema de las observaciones.
+- **Host real, modelo simulado**: `opencode run --standalone`, HOME/XDG y
+  `ENGRAM_DATA_DIR` temporales, respuestas de modelo vía loopback. Code Mode
+  guardó con el ID de OpenCode aun sin registro previo; cero prompts capturados.
+  Se probaron guardado con 3.6.1 y 3.7.2, resumen, búsqueda parcial y estricta,
+  contexto compacto y `mem_update` con propietario correcto e incorrecto.
+  Se simuló un cambio de proyecto: la observación quedó en el nuevo directorio
+  lógico y fue recuperable allí. Denegar `mem_session_start` impidió el guardado.
+  Con el ID `claude-agent` se
+  comprobó la sustitución en `claudeCodeInstructions`, sin contactar con Claude.
+- **Perfil completo aislado**: instalación y reinstalación con binarios reales en
+  Arch x86_64. `arch/verify.sh --live` pasó en un servicio temporal de OpenCode
+  2.5.0: Engram, Ponytail y Account Quota activos, Context7 y Engram conectados,
+  CodeGraph desactivado. `node arch/check.mjs` y `python -I arch/check-install.py`
+  pasaron, incluida la diferencia entre preferencias instaladas y staging.
+- **Perfil habitual**: el servicio y los MCP respondieron, pero `--live` señaló
+  Engram 3.6.1, protocolo implícito y puerto sin fijar. El modo TUI `autoaccept`
+  se informa por separado. El instalador completo reemplazaría también la opción
+  local `providers.claude-agent.settings.configDir`. No se desplegó sobre ese perfil.
+
+Se mantiene Ponytail 5.3.3 (última versión publicada). [OpenCode 2.5.1](https://github.com/anomalyco/opencode/releases/tag/v2.5.1)
+mejora, entre otras cosas, los errores de cuota de Claude Agent. La actualización
+del binario de sistema se deja al gestor de paquetes.
+
 ## Account Quota 1.0.0 — 26-11-2026
 
 OpenCode **2.4.2**. `templates/plugins/account-quota/` es la copia de los 14
