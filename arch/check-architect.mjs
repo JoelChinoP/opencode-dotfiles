@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { setup } from "../templates/plugins/architect/server.js";
+import { choose, routes } from "../templates/plugins/architect/routing.js";
+
+const config = JSON.parse(readFileSync(new URL("../templates/opencode.jsonc", import.meta.url)));
+const catalog = [];
+for (const [role, refs] of Object.entries(routes)) {
+  assert.equal(config.agents[role].model, refs[0]);
+  for (const ref of refs) {
+    const [name, variant] = ref.split("#");
+    const [providerID, id] = name.split("/");
+    let entry = catalog.find(m => m.id === id);
+    if (!entry) catalog.push(entry = { providerID, id, enabled: true, variants: [] });
+    entry.variants.push({ id: variant });
+  }
+}
+const now = Date.now();
+const connection = used => ({
+  active: true,
+  samples: ["weekly", "5h"].map(window => ({ scope: "general", window, observedAt: now, used, source: "fixture" })),
+});
+const ai = { id: "openai", active: "connection", connections: [connection(85)] };
+const claude = { id: "claude-agent", active: "unknown", profiles: true, connections: [connection(10), connection(10)] };
+const snapshot = { integrations: [ai, claude], usageFreshnessSeconds: 150 };
+const scout = (at, models = catalog) => choose("scout", models, snapshot, new Map(), at).ref;
+const [luna, sonnet, deepseek] = routes.scout;
+assert.equal(scout(now), sonnet);
+ai.connections[0].samples[0].resetsAt = now + 1;
+assert.equal(scout(now + 2), luna);
+delete ai.connections[0].samples[0].resetsAt;
+assert.equal(scout(now + 151000), luna);
+claude.connections = [connection(100), connection(100)];
+assert.equal(scout(now), luna);
+ai.connections[0].samples[0].used = 100;
+assert.equal(scout(now), deepseek);
+assert.throws(() => scout(now, []), /No available/);
+assert.equal(scout(now + 151000, catalog.filter(m => m.id !== "gpt-6-luna")), sonnet);
+
+const hooks = {};
+const storage = new Map();
+storage.scan = ({ prefix }) => ({ entries: [...storage].filter(([key]) => key.startsWith(prefix)).map(([, value]) => ({ value })) });
+const location = { directory: "/fixture" };
+const updates = [];
+let tool, selected;
+const hook = (name, fn) => { hooks[name] = fn; };
+const ctx = {
+  storage, location, options: {},
+  session: {
+    hook, get: async ({ sessionID }) => ({ location, parentID: sessionID === "child" ? "parent" : undefined }),
+    switchModel: async ({ model, sessionID }) => { assert.equal(sessionID, "child"); selected = model; },
+  },
+  tool: { hook, transform: fn => fn({ add: t => { tool = t; } }) },
+  rpc: Object.assign(() => ({ snapshot: async () => snapshot }), {
+    register: async () => ({ events: { emit: async (_, value) => updates.push(value) } }),
+  }),
+  model: { list: async () => ({ data: catalog }) },
+  provider: { list: async () => ({ data: catalog.map(m => ({ id: m.providerID, activation: "enabled" })) }) },
+  event: { async *subscribe() {} },
+};
+const parent = { sessionID: "parent", agent: "architect" };
+const child = { sessionID: "child", agent: "scout" };
+const call = async (action, props = {}, actor = parent) =>
+  JSON.parse((await tool.execute({ action, ...props }, actor)).content);
+const stop = await setup(ctx);
+claude.connections = [connection(20)];
+assert.equal(config.agents.architect.model, undefined);
+assert.equal(routes.architect, undefined);
+ai.connections = [connection(10)];
+const work = await call("create", { objective: "Migrate", tasks: ["Map", "Check"] });
+await Promise.all(["T1", "T2"].map(task => call("start", { task })));
+const before = id => {
+  const input = { agent: "scout", description: "T1: Locate", prompt: "Locate" };
+  return hooks["execute.before"]({ ...parent, id, tool: "subagent", input }).then(() => input.model);
+};
+assert.equal(await before("a"), luna);
+await assert.rejects(before("duplicate"), /Wait/);
+hooks["execute.after"]({ id: "a", result: { metadata: { sessionID: "child" } } });
+async function retry(model, status) {
+  const event = { ...child, error: { status }, model, decision: { retry: true, delay: 7000 } };
+  await hooks.retry(event);
+  return event.decision;
+}
+const first = { providerID: "openai", id: "gpt-6-luna" };
+assert.deepEqual(await retry(first, 429), { retry: true, delay: 0 });
+assert.equal(selected.id, "claude-sonnet-5");
+assert.deepEqual(await retry(selected, 503), { retry: true, delay: 0 });
+assert.equal(selected.id, "deepseek-v4.1-flash-free");
+assert.deepEqual(await retry(selected, 429), { retry: false });
+await assert.rejects(before("duplicate"), /Wait/);
+const report = { task: "T1", evidence: "src/main:3" };
+await assert.rejects(call("verify", report), /Invalid transition/);
+await assert.rejects(call("report", { ...report, task: "T2" }, child), /assignment/);
+await assert.rejects(call("verify", report, child), /Not an Architect/);
+await Promise.all([call("report", report, child), call("report", { ...report, task: "T2" })]);
+assert.match(updates.at(-1).label, /2 reported/);
+const compact = { ...parent, system: [] };
+await hooks.compaction(compact);
+assert.ok(compact.system[0].text.includes(work.id));
+stop();
+const other = { directory: "/other" };
+await setup({ ...ctx, location: other, session: { ...ctx.session, get: async () => ({ location: other }) } });
+assert.deepEqual(await call("list"), []);
+await assert.rejects(call("resume", { contract: work.id }), /No resumable/);
+await setup(ctx);
+const resumed = { ...parent, sessionID: "new" };
+assert.equal((await call("list", {}, resumed))[0].contract, work.id);
+await call("resume", { contract: work.id }, resumed);
+assert.equal(await call("read"), "No active contract");
+for (const task of ["T1", "T2"]) await call("verify", { task, evidence: "Validated against main" }, resumed);
+assert.equal((await call("read", {}, resumed)).done, true);
+assert.match(updates.at(-1).label, /2\/2 verified/);
+for (const pinned of [false, true]) {
+  const dispose = await setup(ctx);
+  const input = { agent: "scout", description: "Map callers", prompt: "Locate", model: pinned ? luna : undefined };
+  await hooks["execute.before"]({ ...parent, id: "d", tool: "subagent", input });
+  hooks["execute.after"]({ id: "d", result: { metadata: { sessionID: "child" } } });
+  selected = undefined;
+  if (!pinned) await hooks["execute.before"]({ ...child, tool: "work_contract" });
+  assert.equal((await retry(first, 503)).retry, pinned);
+  assert.equal(selected, undefined);
+  dispose();
+}
+console.log("OK: Architect — quotas, automatic Luna → Sonnet → DeepSeek, no replay after tools/exhaustion, pinned model, assignments, concurrency, compaction, isolation, resume and evidence.");

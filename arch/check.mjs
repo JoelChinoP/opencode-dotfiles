@@ -8,6 +8,7 @@ import { join, relative } from "node:path";
 import engram from "../templates/plugins/engram/index.js";
 import { editorArgs } from "../templates/plugins/open-editor/editor.js";
 import { children, elapsed, state } from "../templates/plugins/subagent-statusline.v2/state.js";
+import "./check-architect.mjs";
 
 // --- Editores: carpetas locales y nombres de perfil que la CLI reconoce exactamente ---
 const editorTest = mkdtempSync(join(tmpdir(), "opencode-editors-"));
@@ -304,12 +305,9 @@ assert.equal(webLock.packages[`node_modules/${webRuntime.package}`].integrity, w
 
 const models = config.providers.openai.models;
 assert.equal(config.agents.title.model, "opencode/big-pickle");
-assert.deepEqual(config.compaction, { auto: true, keep: { tokens: 30000 }, buffer: 20000 });
+assert.deepEqual(config.compaction, { auto: true, keep: { tokens: 15000 }, buffer: "20%" });
 const thresholds = {
-  "gpt-6-astra": 400000,
-  "gpt-6.1-sol": 550000,
-  "gpt-6.1-terra": 450000,
-  "gpt-6-luna": 350000,
+  "gpt-6-luna": 296000,
 };
 assert.deepEqual(Object.keys(models).sort(), [
   ...Object.keys(thresholds), "gpt-6-luna-fast", "gpt-image-2",
@@ -326,7 +324,7 @@ for (const [id, options] of Object.entries(models)) {
   }
   const { context, input, output } = options.limit;
   assert.ok(input + output <= context, `${id}: entrada y salida deben caber en el contexto`);
-  const threshold = Math.min(input - config.compaction.buffer, context - Math.max(Math.min(output, 32000), config.compaction.buffer));
+  const threshold = input - Math.round(input * parseFloat(config.compaction.buffer) / 100);
   assert.equal(threshold, thresholds[id.replace(/-fast$/, "")], `${id}: umbral de compactación`);
 }
 

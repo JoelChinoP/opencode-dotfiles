@@ -12,6 +12,7 @@ esac
 for script in "$root"/arch/*.sh; do bash -n "$script"; done
 node --check "$config_dir/plugins/engram/index.js"
 node --check "$config_dir/plugins/ponytail-session/index.js"
+for file in "$config_dir"/plugins/architect/*.js; do node --check "$file"; done
 for file in "$config_dir"/plugins/account-quota/*.js; do node --check "$file"; done
 # Con --live, diagnosticar también el servicio si el perfil instalado está desfasado.
 profile_status=0
@@ -26,6 +27,10 @@ assert not servers["engram"].get("disabled")
 assert servers["codegraph"] == {"type": "local", "command": ["codegraph", "serve", "--mcp"], "disabled": True}
 assert "agent" not in config
 assert config["default_agent"] == "build"
+assert config["agents"]["architect"]["mode"] == "primary"
+assert all(config["agents"][role]["mode"] == "subagent" for role in ("worker", "advisor", "scout"))
+assert any(isinstance(p, dict) and p.get("package") == "./plugins/architect" for p in config["plugins"])
+assert (root / "plugins/architect/tui.tsx").is_file()
 assert config["tool_output"]["max_bytes"] == 32768
 expected_skill_source = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "opencode/skills"
 assert config["skills"] == [str(expected_skill_source)]
@@ -171,7 +176,7 @@ for attempt in range(30):
         raise SystemExit("Plugins fallidos: " + ", ".join(failed))
     servers = {s["name"]: s["status"]["status"] for s in api("/api/mcp")}
     skills = {s["id"]: s for s in api("/api/skill")}
-    ready = all(plugins.get(name) == "active" for name in ("engram", "ponytail", "account-quota"))
+    ready = all(plugins.get(name) == "active" for name in ("engram", "ponytail", "account-quota", "architect"))
     ready = ready and servers == {"context7": "connected", "engram": "connected", "codegraph": "disabled"}
     ready = ready and managed_skills <= set(skills)
     ready = ready and skills.get("modern-web-guidance", {}).get("autoinvoke", True) is True
@@ -180,7 +185,7 @@ for attempt in range(30):
     if ready:
         break
     time.sleep(0.5)
-print("Plugins servidor:", {name: plugins.get(name) for name in ("engram", "ponytail", "account-quota")})
+print("Plugins servidor:", {name: plugins.get(name) for name in ("engram", "ponytail", "account-quota", "architect")})
 print("MCP:", servers)
 print("Skills administradas:", sorted(set(skills) & managed_skills))
 if not ready:

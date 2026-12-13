@@ -8,9 +8,10 @@
   Para una miniatura local de `/tmp/opencode/NOMBRE.png` (nombre alfanumérico con guiones o guiones bajos),
   usa un bloque `image-preview` con la ruta y el enlace debajo. Usa `read` solo si necesitas inspeccionar la imagen.
   Para varias imágenes juntas, usa un solo bloque con una ruta por línea.
-- Antes de editar, entiende el flujo real y sus llamadores; reutiliza lo existente.
-- Busca primero en código fuente, tests y manifiestos; acota `grep`/`glob` por
-  ruta y tipo de archivo. Respeta `.gitignore`; evita búsquedas sin exclusiones.
+- Distingue consultas y planes de cambios solicitados. Preserva el trabajo previo.
+- En Architect, delega solo según su política y verifica los informes recibidos.
+- Entiende el flujo y sus llamadores. Busca en fuentes, tests y manifiestos;
+  acota por ruta y extensión, respeta `.gitignore`.
 - Omite `node_modules`, entornos virtuales, `vendor`, `.git`, `dist`, `build`,
   `.next`, cobertura, archivos minificados y lockfiles completos. Si hace falta
   inspeccionarlos, justifica la necesidad y lee solo el archivo/fragmento relevante.
@@ -19,14 +20,13 @@
   No eludas restricciones de lectura mediante grep, shell u otra herramienta.
   Autoriza test/build por proyecto; no solicites permisos generales de intérpretes
   para evitar preguntas.
-- Limita salidas antes de traerlas al contexto; reutiliza resultados y no releas
-  archivos sin cambios.
+- Limita salidas y reutiliza resultados. Tras compactar, recupera solo lo
+  pendiente desde el resumen y el contrato activo si existe.
 - Si necesitas buscar código en GitHub, usa gh si está disponible.
 - Context7: solo para documentación externa/versionada que falte en el contexto
   o una API incierta. Reutiliza el `libraryId`, consulta un tema concreto y no
   repitas consultas ya resueltas. No envíes secretos ni código privado.
-- Engram: aplica la política del plugin local. Atiende peticiones de guardar o
-  buscar incluso en tareas breves. El repositorio es la fuente de verdad del código.
+- Engram: sigue la política del plugin. El código actual prevalece sobre la memoria.
 - Usa búsqueda web cuando necesites información reciente o localizar una fuente
   primaria. Si ya tienes la URL exacta, usa `webfetch`.
 - Ejecuta las comprobaciones del proyecto relevantes para el cambio (lint,

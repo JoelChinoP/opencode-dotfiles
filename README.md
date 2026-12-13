@@ -112,11 +112,55 @@ VS Code estable para Linux (`Code/User/globalStorage/storage.json`).
 - Títulos: `agents.title.model` usa `opencode/big-pickle`, gratuito y disponible
   desde octubre de 2025. El catálogo lo admite, pero la prueba real con V2.0.8
   recibe HTTP 403 de Zen; véase [verificación](docs/verificacion.md).
-- GPT-6.1 Sol compacta aproximadamente a 550k, GPT-6 Astra a 400k,
-  GPT-6.1 Terra a 450k y GPT-6 Luna a 350k, incluidas sus variantes Fast.
-  El buffer es de 20k y se conservan 30k recientes. Terra/Luna de GPT-5.6
-  están deshabilitados también en el selector. Detalles y fuentes en el
-  [análisis de contexto y consumo](docs/contraste-dotfiles.md#3-modelos-y-compactación).
+- Compactación automática: 20 % de entrada libre y 15k recientes. Luna y Luna
+  Fast conservan el límite de entrada de 370k (umbral de 296k).
+
+## Architect (OpenCode 2.5.1)
+
+Selecciona **Architect** con `Ctrl+X` → `A` y el modelo y esfuerzo que prefieras
+en `/models`. Envía un mensaje normal o `/goal <objetivo>` para trabajar hasta
+alcanzarlo. El enrutamiento por cuotas solo afecta a las delegaciones; el
+modelo principal lo eliges tú. Build sigue siendo el agente inicial.
+Pide un plan para investigar sin editar, o pide implementar para ejecutar.
+
+- Primero búsqueda acotada. Para flujos desconocidos, comprueba el índice con
+  `codegraph status --json` y usa la CLI local `codegraph explore --max-files 3`
+  solo donde exista un índice vigente. Sin índice o sin CLI sigue con búsqueda
+  normal. El MCP global sigue apagado. Si quieres indexar un proyecto, ejecuta
+  allí `codegraph init` (crea `.codegraph/`; nunca lo hace Architect).
+- Hasta dos delegaciones simultáneas. `scout` investiga con Luna Low → Sonnet
+  Low → DeepSeek Flash gratuito de OpenCode; `advisor` revisa con Opus Medium →
+  Astra High → Sonnet Medium; `worker` implementa partes independientes con
+  Luna Medium → Sonnet Medium. Solo `scout` puede enrutarse a DeepSeek.
+  Los modelos explícitos se respetan. Ante errores de proveedor como 429 o 503,
+  el plugin cambia automáticamente de modelo y reintenta el paso en la **misma**
+  sesión hija. No repite rutas, no reenvía la misión ni vuelve a ejecutar trabajo
+  después de usar herramientas. Al agotar las rutas, el padre recibe el fallo.
+- El plugin lee el snapshot local de Account Quota al elegir ruta, sin activar
+  cuentas ni consultar servicios de consumo. Refresca en `/quota` con `r` o `a`.
+  Evalúa el mínimo restante de 5 h y semana; por debajo de 30 % y 15 % baja
+  la prioridad; agotado se excluye. Datos caducados o ausentes conservan el
+  orden base. Si Claude no identifica la carpeta activa solo penaliza cuando
+  todos los perfiles tienen mediciones vigentes y están bajos.
+- Para trabajo sustancial `work_contract` guarda el objetivo, tareas,
+  evidencias y siguiente paso en `ctx.storage`, separado por directorio,
+  fuera del checkout. En otro chat del mismo directorio pide «lista los
+  contratos pendientes» y «reanuda el contrato ID». Reanudar transfiere la
+  titularidad al nuevo chat. Los hijos solo pueden informar o bloquear su
+  tarea. El padre debe comprobar la evidencia antes de verificar; el plugin
+  exige evidencia, no valida su veracidad. El pie de la TUI muestra el avance.
+
+### Medición temporal
+
+`node arch/architect-stats.mjs` agrupa por rol/modelo/esfuerzo; añade
+`--sessions` para sumar hijos y padre. `ms` suma pasos, no es tiempo de
+reloj en paralelo. Compara con `opencode stats --project . --models --cost`;
+los tokens no equivalen directamente a cuota. Solo eventos de Architect y sus
+roles, sin textos, rutas, credenciales ni tráfico de telemetría. Archivo:
+`${XDG_STATE_HOME:-$HOME/.local/state}/opencode/architect/steps.jsonl`.
+Al terminar la prueba pon `telemetry: false` en la entrada `./plugins/architect`
+del perfil y la plantilla y ejecuta `node arch/architect-stats.mjs --clear`.
+No se eliminan contratos.
 
 ## Subagentes
 
@@ -150,6 +194,8 @@ prioridad y duración.
   y export de `PONYTAIL_DEFAULT_MODE=lite`, más atajos en Bash/Zsh.
 - `arch/verify.sh`: comprobaciones locales; `--live` comprueba el servicio y MCPs.
 - `arch/check.mjs`: pruebas de los plugins, sin modelos ni red externa.
+- `python -I arch/check-architect-host.py`: prueba Architect con `/goal`, delegación y
+  recuperación 429 → 503 → éxito con OpenCode real y proveedores locales simulados.
 - `node arch/check-ponytail.mjs ~/.config/opencode/plugins/ponytail-session`:
   prueba aislamiento, recarga y compactación sin llamadas a modelos.
 - `arch/check-install.py`: instalación y atajos en HOME/XDG aislados, con binarios simulados.

@@ -1,0 +1,6 @@
+{
+  "name": "architect",
+  "type": "module",
+  "private": true,
+  "exports": { ".": "./index.js", "./rpc": "./rpc.js", "./tui": "./tui.tsx" }
+}

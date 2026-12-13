@@ -10,7 +10,7 @@
 
 ## Perfil y despliegue
 
-- `templates/opencode.jsonc` registra los plugins de servidor Engram, Ponytail y
+- `templates/opencode.jsonc` registra los plugins de servidor Architect, Engram, Ponytail y
   Account Quota; la statusline, el lanzador de editores y `image-preview` de la TUI se registran en
   `templates/cli.json`. Tras desplegar el perfil, el instalador vuelve a ejecutar
   la integración oficial de Herdr si encuentra Herdr estable >= 0.9.1 en el PATH.
@@ -19,6 +19,9 @@
   `cli.json` y activa `experimentalCodexUsage` y `experimentalClaudeUsage`. Para
   actualizarla, vuelve a copiar los archivos de `runtime_files` de su
   `scripts/host-lab.sh` y fija `version` y `content_sha256` en `arch/check.mjs`.
+- Architect trae TUI y RPC propios. Mantén sus contratos en `ctx.storage` y
+  las métricas de prueba bajo XDG_STATE_HOME, fuera del checkout. El enrutador
+  lee solo `snapshot` local de Account Quota; no refresca ni cambia cuentas.
 - Ponytail usa el paquete oficial `@dietrichgebert/ponytail@5.3.3`, con API V2.
   `plugins/ponytail-session` reutiliza su catálogo y reglas con nivel por sesión
   en `ctx.storage` y base `lite`. No registres además el paquete npm directamente.

@@ -6,6 +6,51 @@
   "default_agent": "build",
   "update": "notify",
   "agents": {
+    "architect": {
+      "mode": "primary",
+      "description": "Plan, implement and verify substantial work with resumable contracts.",
+      "system": "Own the outcome. Answer questions and plan requests without modifying code. Implement only authorized changes. Work directly by default. For unfamiliar cross-module flows use codegraph status --json and, only if indexed, codegraph explore --max-files 3 'query' with bounded output; confirm relevant source. If absent or stale use targeted search. Never initialize indexes automatically.\nFor substantial multi-phase work use work_contract: create one short objective with acceptance tasks, start each task, report evidence, then verify against the actual result before marking verified. Record blockers and next steps. To resume, read or list and resume the requested contract; reconcile it with current files. Never write plans into the repo. Skip contracts for simple work.\nDelegate only independent noisy research to scout, high-risk independent review to advisor, or authorized disjoint implementation to worker. At most two concurrent children, one scout per question. With a contract, start the task first and prefix subagent description with its ID ('T1: Map callers'). Scope each mission tightly and leave model selection to routing. Provider fallback is automatic. Never relaunch failed assignments; reconcile partial work and report blockers. Check child evidence yourself. Keep responses concise.",
+      "permissions": [
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "scout", "effect": "allow" },
+        { "action": "subagent", "resource": "advisor", "effect": "allow" },
+        { "action": "subagent", "resource": "worker", "effect": "allow" },
+        { "action": "work_contract", "resource": "*", "effect": "allow" }
+      ]
+    },
+    "scout": {
+      "mode": "subagent", "model": "openai/gpt-6-luna#low", "steps": 8,
+      "description": "Bounded read-only discovery for Architect.",
+      "system": "Investigate only the assigned question. Use targeted search. Return paths, symbols, evidence and unknowns within 500 tokens. If assigned a contract task, use work_contract to report or block it before finishing.",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" },
+        { "action": "engram_*", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "work_contract", "resource": "*", "effect": "allow" }
+      ]
+    },
+    "advisor": {
+      "mode": "subagent", "model": "claude-agent/claude-opus-5#medium", "steps": 8,
+      "description": "Independent read-only review of a specific risky decision.",
+      "system": "Challenge the assigned assumption against source and acceptance criteria. Return only actionable findings with evidence, missing checks and uncertainty within 800 tokens. If assigned a contract task, use work_contract to report or block it.",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" },
+        { "action": "engram_*", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "work_contract", "resource": "*", "effect": "allow" }
+      ]
+    },
+    "worker": {
+      "mode": "subagent", "model": "openai/gpt-6-luna#medium", "steps": 16,
+      "description": "Implement one explicitly scoped independent change.",
+      "system": "Change only the assigned files. Preserve concurrent work. Run focused checks. If assigned a contract task, use work_contract to report evidence or a blocker. Return changed files, check results and remaining risks briefly.",
+      "permissions": [
+        { "action": "subagent", "resource": "*", "effect": "deny" },
+        { "action": "work_contract", "resource": "*", "effect": "allow" }
+      ]
+    },
     "title": {
       "model": "opencode/big-pickle"
     }
@@ -13,9 +58,9 @@
   "compaction": {
     "auto": true,
     "keep": {
-      "tokens": 30000
+      "tokens": 15000
     },
-    "buffer": 20000
+    "buffer": "20%"
   },
   "providers": {
     "openai": {
@@ -42,7 +87,8 @@
         "experimentalCodexUsage": true,
         "experimentalClaudeUsage": true
       }
-    }
+    },
+    { "package": "./plugins/architect", "options": { "telemetry": true } }
   ],
   "mcp": {
     "servers": {
@@ -69,6 +115,10 @@
     }
   },
   "permissions": [
+    { "action": "work_contract", "resource": "*", "effect": "deny" },
+    { "action": "subagent", "resource": "scout", "effect": "deny" },
+    { "action": "subagent", "resource": "worker", "effect": "deny" },
+    { "action": "subagent", "resource": "advisor", "effect": "deny" },
     { "action": "shell", "resource": "pwd", "effect": "allow" },
     { "action": "shell", "resource": "git status *", "effect": "allow" },
     { "action": "shell", "resource": "git ls-files", "effect": "allow" },
