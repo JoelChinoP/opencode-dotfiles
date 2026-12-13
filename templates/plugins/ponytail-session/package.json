@@ -1,0 +1,7 @@
+{
+  "name": "ponytail-session",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./index.js" },
+  "dependencies": { "@dietrichgebert/ponytail": "5.3.3" }
+}
