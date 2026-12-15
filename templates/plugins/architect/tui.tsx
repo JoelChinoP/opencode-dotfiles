@@ -9,7 +9,7 @@ function Progress(props) {
     const sessionID = props.sessionID;
     const session = ctx.data.session.get(sessionID);
     setLabel("");
-    if (session?.agent !== "architect") return;
+    if (session?.agent !== "Arch") return;
     const rpc = ctx.client.rpc(status);
     let stale = false;
     const stop = rpc.events.on("changed", ({ data }) => {

@@ -2,9 +2,11 @@ import { choose, routes } from "./routing.js";
 import { contracts, progress } from "./work.js";
 import { recorder } from "./telemetry.js";
 
-const unavailable = error => [401, 402, 403, 404, 429, 500, 502, 503, 504].includes(error?.status) ||
-  /quota exceeded|usage limit|rate limit|model not found|overloaded/i.test(error?.message ?? "");
-const trackedRole = agent => agent === "architect" || Object.hasOwn(routes, agent);
+const exhausted = error => error?.status === 402 ||
+  /insufficient[_ ]quota|quota exceeded|usage limit|credit balance|out of credits/i.test(error?.message ?? "");
+const unavailable = error => exhausted(error) || [401, 403, 404, 429, 500, 502, 503, 504].includes(error?.status) ||
+  /rate limit|model not found|overloaded/i.test(error?.message ?? "");
+const trackedRole = agent => agent === "Arch" || Object.hasOwn(routes, agent);
 
 export async function setup(ctx, quota, status) {
   const record = ctx.options?.telemetry === true ? recorder() : null;
@@ -21,7 +23,7 @@ export async function setup(ctx, quota, status) {
   });
   await ctx.tool.transform(editor => editor.add(work.tool));
 
-  async function route(role, tried = []) {
+  async function route(role, tried = [], author) {
     const [catalog, providers, snapshot] = await Promise.all([
       ctx.model.list({ location: ctx.location }),
       ctx.provider.list({ location: ctx.location }),
@@ -29,13 +31,13 @@ export async function setup(ctx, quota, status) {
     ]);
     const available = new Set(providers.data.filter(p => p.activation === "enabled").map(p => p.id));
     return choose(role, catalog.data.filter(m => available.has(m.providerID) &&
-      !tried.includes(`${m.providerID}/${m.id}`)), snapshot, cooldown);
+      !tried.includes(`${m.providerID}/${m.id}`)), snapshot, cooldown, Date.now(), author);
   }
 
   await ctx.tool.hook("execute.before", async event => {
     const child = children.get(event.sessionID);
     if (child) child.startedWork = true;
-    if (event.tool !== "subagent" || event.agent !== "architect") return;
+    if (event.tool !== "subagent" || event.agent !== "Arch") return;
     const { input, sessionID } = event;
     if (!Object.hasOwn(routes, input.agent)) throw new Error("Unsupported Architect role.");
     if (children.has(input.sessionID)) throw new Error("Wait for this assignment to finish.");
@@ -54,7 +56,12 @@ export async function setup(ctx, quota, status) {
             busy.some(other => other.task === job.task)) throw new Error("Start a distinct task, then prefix description with its ID, e.g. T1: Map callers.");
         input.prompt = `Assigned work_contract task ${job.task}. Report or block this task with evidence.\n${input.prompt}`;
       }
-      input.model ||= (await route(input.agent)).ref;
+      if (input.agent === "advisor") {
+        const target = input.description.match(/\breview (T\d+)\b/i)?.[1];
+        job.author = target ? workItem?.tasks.find(t => t.id === target)?.author :
+          workItem?.lastAuthor ?? await ctx.storage.get(`author:${sessionID}`);
+      }
+      input.model ||= (await route(input.agent, [], job.author)).ref;
       job.name = input.model.split("#")[0];
     } catch (error) {
       pending.delete(event.id);
@@ -67,22 +74,37 @@ export async function setup(ctx, quota, status) {
     pending.delete(event.id);
     const id = event.result?.metadata?.sessionID ?? event.result?.output?.sessionID;
     if (id) children.set(id, job);
-    else if (unavailable(event.error)) cooldown.set(job.name, Date.now() + 60000);
+    else if (unavailable(event.error)) cooldown.set(exhausted(event.error) ? job.name.split("/")[0] : job.name, Date.now() + 60000);
   });
   await ctx.session.hook("retry", async event => {
     const { sessionID, error, model } = event;
     const job = children.get(sessionID);
-    if (!job || job.pinned || !unavailable(error)) return;
+    if (!unavailable(error)) return;
+    if (!job) {
+      if (!exhausted(error) || !["openai", "claude-agent"].includes(model.providerID)) return;
+      const session = await ctx.session.get({ sessionID });
+      if (session.agent !== "Arch") return;
+      cooldown.set(model.providerID, Date.now() + (error.retryAfterMs || 60000));
+      try {
+        const next = await route("worker");
+        await ctx.session.switchModel({ sessionID, model: next.model });
+        event.decision = { retry: true, delay: 0 };
+      } catch {
+        event.decision = { retry: false };
+      }
+      return;
+    }
+    if (job.pinned) return;
     const failed = `${model.providerID}/${model.id}`;
     if (failed !== job.name) return;
     event.decision = { retry: false };
-    cooldown.set(failed, Date.now() + (error.retryAfterMs || 60000));
+    cooldown.set(exhausted(error) ? model.providerID : failed, Date.now() + (error.retryAfterMs || 60000));
     // Never replay a mission after a tool may have changed files or reported evidence.
     if (job.startedWork || job.tried.includes(failed)) return;
     job.tried.push(failed);
     if (job.tried.length >= routes[job.role].length) return;
     try {
-      const next = await route(job.role, job.tried);
+      const next = await route(job.role, job.tried, job.author);
       if (children.get(sessionID) !== job || job.startedWork) return;
       await ctx.session.switchModel({ sessionID, model: next.model });
       job.name = next.ref.split("#")[0];
@@ -108,7 +130,10 @@ export async function setup(ctx, quota, status) {
   void (async () => {
     for await (const { type, data } of ctx.event.subscribe({ types, signal: stop.signal })) {
       const { sessionID, assistantMessageID } = data;
-      const job = children.get(sessionID);
+        const job = children.get(sessionID);
+        if (job?.role === "worker" && !job.contract && type === "session.execution.succeeded") {
+          await ctx.storage.set(`author:${job.parent}`, job.name.split("/")[0]);
+        }
       if (type === "session.step.started") {
         if (trackedRole(data.agent)) steps.set(assistantMessageID, { ...data, parent: job?.parent });
       } else if (type === "session.step.ended") {

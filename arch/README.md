@@ -223,6 +223,14 @@ el uso normal de la TUI por SSH.
 - La statusline de subagentes vive en `templates/plugins/subagent-statusline.v2/`
   y se registra en `cli.json` como plugin de TUI; no consume contexto del modelo y
   solo muestra información en la interfaz.
+- ClipHop se instala desactivado. Para habilitarlo en un servidor, conserva
+  `./plugins/cliphop` y quita `-cliphop` de `plugins` en su `cli.json`.
+  En una sesión SSH directa, copia una captura PNG y pulsa `Ctrl+Alt+V`
+  en el prompt. Autoriza la lectura en el terminal local si te lo pide.
+  Requiere OSC 5522 (Ghostty 1.4); algunos multiplexores filtran las respuestas.
+  Solo pide PNG (hasta 20 MiB), no rutas del explorador. OpenCode lee el PNG
+  desde un directorio privado en `/tmp` y ClipHop lo elimina tras 10 segundos
+  o al cerrar normalmente. `Ctrl+V` conserva su función habitual.
 - Account Quota vive en `templates/plugins/account-quota/` y se registra una sola
   vez en `opencode.jsonc`; esa entrada trae su TUI (`/quota`, o `Account quota and
   routing` en `Ctrl+P`) y su RPC. Es una copia solo de ejecución de su proyecto,

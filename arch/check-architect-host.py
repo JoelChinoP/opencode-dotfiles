@@ -82,7 +82,7 @@ with tempfile.TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0)
     # Change only the child model IDs in the isolated copy.
     routing = config / "plugins/architect/routing.js"
     with routing.open("a") as file:
-        file.write('\nroutes.scout = ["first/demo#low", "second/demo#low", "third/demo#low"];\n')
+        file.write('\nroutes.scout = ["first/demo#low", "second/demo", "third/demo"];\n')
     (config / "opencode.jsonc").write_text(json.dumps(cfg))
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -113,12 +113,14 @@ with tempfile.TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0)
                 break
         else:
             raise RuntimeError("Fixture models did not load")
+        agents = {a["id"]: a["name"] for a in api("/api/agent")}
+        assert agents.get("Arch") == "Arch" and "architect" not in agents, agents
         model = {"providerID": "lead", "id": "demo", "variant": "medium"}
-        session = api("/api/session", {"title": "Architect fixture", "agent": "architect", "model": model})["id"]
+        session = api("/api/session", {"title": "Arch fixture", "agent": "Arch", "model": model})["id"]
         api(f"/api/session/{session}/command", {"name": "goal", "text": "fixture-request"})
         assert finished.wait(15), calls
         info = api(f"/api/session/{session}")
-        assert info["agent"] == "architect" and info["model"] == model
+        assert info["agent"] == "Arch" and info["model"] == model
         assert [name for name in calls if name != "lead"] == providers[1:], calls
         print("OK: Architect + /goal → one Scout → 429 → 503 → success → goal review; primary model preserved:", calls)
     finally:

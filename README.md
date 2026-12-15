@@ -117,10 +117,11 @@ VS Code estable para Linux (`Code/User/globalStorage/storage.json`).
 
 ## Architect (OpenCode 2.5.1)
 
-Selecciona **Architect** con `Ctrl+X` → `A` y el modelo y esfuerzo que prefieras
+Selecciona **Arch** con `Ctrl+X` → `A` y el modelo y esfuerzo que prefieras
 en `/models`. Envía un mensaje normal o `/goal <objetivo>` para trabajar hasta
-alcanzarlo. El enrutamiento por cuotas solo afecta a las delegaciones; el
-modelo principal lo eliges tú. Build sigue siendo el agente inicial.
+alcanzarlo. Tú eliges el modelo principal. Si el proveedor indica que se agotó
+la cuota al reintentar, Arch pasa a Opus o Sol del otro proveedor disponible.
+Build sigue siendo el agente inicial.
 Pide un plan para investigar sin editar, o pide implementar para ejecutar.
 
 - Primero búsqueda acotada. Para flujos desconocidos, comprueba el índice con
@@ -129,9 +130,11 @@ Pide un plan para investigar sin editar, o pide implementar para ejecutar.
   normal. El MCP global sigue apagado. Si quieres indexar un proyecto, ejecuta
   allí `codegraph init` (crea `.codegraph/`; nunca lo hace Architect).
 - Hasta dos delegaciones simultáneas. `scout` investiga con Luna Low → Sonnet
-  Low → DeepSeek Flash gratuito de OpenCode; `advisor` revisa con Opus Medium →
-  Astra High → Sonnet Medium; `worker` implementa partes independientes con
-  Luna Medium → Sonnet Medium. Solo `scout` puede enrutarse a DeepSeek.
+  Low. `worker` implementa con Opus (`claude-agent/opus`) → Sol 6.2, ambos
+  con esfuerzo predeterminado. `advisor` usa Opus XHigh → Astra 6.3 predeterminado.
+  A igual prioridad de cuota, revisa Astra si implementó Opus y viceversa.
+  Usa `T3: Review T2` para indicar la tarea implementada; si se omite, se usa
+  el último informe de implementación. Si solo queda un proveedor, asume los tres roles.
   Los modelos explícitos se respetan. Ante errores de proveedor como 429 o 503,
   el plugin cambia automáticamente de modelo y reintenta el paso en la **misma**
   sesión hija. No repite rutas, no reenvía la misión ni vuelve a ejecutar trabajo

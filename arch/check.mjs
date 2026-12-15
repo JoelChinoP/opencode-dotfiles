@@ -9,6 +9,7 @@ import engram from "../templates/plugins/engram/index.js";
 import { editorArgs } from "../templates/plugins/open-editor/editor.js";
 import { children, elapsed, state } from "../templates/plugins/subagent-statusline.v2/state.js";
 import "./check-architect.mjs";
+import "./check-cliphop.mjs";
 
 // --- Editores: carpetas locales y nombres de perfil que la CLI reconoce exactamente ---
 const editorTest = mkdtempSync(join(tmpdir(), "opencode-editors-"));

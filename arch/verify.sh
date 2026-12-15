@@ -27,7 +27,7 @@ assert not servers["engram"].get("disabled")
 assert servers["codegraph"] == {"type": "local", "command": ["codegraph", "serve", "--mcp"], "disabled": True}
 assert "agent" not in config
 assert config["default_agent"] == "build"
-assert config["agents"]["architect"]["mode"] == "primary"
+assert config["agents"]["Arch"]["mode"] == "primary"
 assert all(config["agents"][role]["mode"] == "subagent" for role in ("worker", "advisor", "scout"))
 assert any(isinstance(p, dict) and p.get("package") == "./plugins/architect" for p in config["plugins"])
 assert (root / "plugins/architect/tui.tsx").is_file()
@@ -66,7 +66,7 @@ assert service["hostname"] == "127.0.0.1"
 drift = []
 if type(service.get("port")) is not int or not 0 < service["port"] <= 65535:
     drift.append("service.json necesita un puerto fijo")
-for entry in ("./plugins/subagent-statusline.v2", "./plugins/open-editor", "./plugins/image-preview"):
+for entry in ("./plugins/subagent-statusline.v2", "./plugins/open-editor", "./plugins/image-preview", "./plugins/cliphop"):
     assert entry in cli["plugins"], entry
     plugin = root / entry
     tui = json.loads((plugin / "package.json").read_text())["exports"]["./tui"]

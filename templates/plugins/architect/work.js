@@ -20,7 +20,7 @@ const required = value => {
 export function progress(work) {
   if (!work || work.archived) return "";
   const count = state => work.tasks.filter(t => t.state === state).length;
-  return `Architect ${count("verified")}/${work.tasks.length} verified · ${count("running")} running · ${count("reported")} reported · ${count("blocked")} blocked`;
+  return `Arch ${count("verified")}/${work.tasks.length} verified · ${count("running")} running · ${count("reported")} reported · ${count("blocked")} blocked`;
 }
 
 export function contracts(ctx, notify, children) {
@@ -36,7 +36,7 @@ export function contracts(ctx, notify, children) {
 
   async function update(args, context) {
     const { action, contract } = args;
-    const parent = context.agent === "architect";
+    const parent = context.agent === "Arch";
     const info = await ctx.session.get({ sessionID: context.sessionID });
     const owner = parent ? context.sessionID : info.parentID;
     if (!owner || info.location.directory !== ctx.location.directory ||
@@ -85,6 +85,10 @@ export function contracts(ctx, notify, children) {
           task.state = "running";
           delete task.evidence;
         } else if (["report", "block"].includes(action) && task.state === "running") {
+          if (context.agent === "worker") {
+            task.author = children.get(context.sessionID).name.split("/")[0];
+            work.lastAuthor = task.author;
+          }
           task.evidence = required(args.evidence);
           task.state = action === "report" ? "reported" : "blocked";
         } else if (action === "verify" && task.state === "reported") {

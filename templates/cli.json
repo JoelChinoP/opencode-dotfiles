@@ -7,7 +7,9 @@
   "plugins": [
     "./plugins/subagent-statusline.v2",
     "./plugins/open-editor",
-    "./plugins/image-preview"
+    "./plugins/image-preview",
+    "./plugins/cliphop",
+    "-cliphop"
   ],
   "diffs": {
     "wrap": "word"
@@ -30,6 +32,7 @@
     "acceleration": false
   },
   "keybinds": {
+    "session.background": "<leader>d",
     "session.page.up": "<leader>k",
     "session.page.down": "<leader>j"
   },

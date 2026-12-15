@@ -12,7 +12,7 @@ for (const [role, refs] of Object.entries(routes)) {
     const [providerID, id] = name.split("/");
     let entry = catalog.find(m => m.id === id);
     if (!entry) catalog.push(entry = { providerID, id, enabled: true, variants: [] });
-    entry.variants.push({ id: variant });
+    if (variant) entry.variants.push({ id: variant });
   }
 }
 const now = Date.now();
@@ -24,7 +24,8 @@ const ai = { id: "openai", active: "connection", connections: [connection(85)] }
 const claude = { id: "claude-agent", active: "unknown", profiles: true, connections: [connection(10), connection(10)] };
 const snapshot = { integrations: [ai, claude], usageFreshnessSeconds: 150 };
 const scout = (at, models = catalog) => choose("scout", models, snapshot, new Map(), at).ref;
-const [luna, sonnet, deepseek] = routes.scout;
+const [luna, sonnet] = routes.scout;
+const pick = (role, author) => choose(role, catalog, snapshot, new Map(), now, author).ref;
 assert.equal(scout(now), sonnet);
 ai.connections[0].samples[0].resetsAt = now + 1;
 assert.equal(scout(now + 2), luna);
@@ -32,8 +33,13 @@ delete ai.connections[0].samples[0].resetsAt;
 assert.equal(scout(now + 151000), luna);
 claude.connections = [connection(100), connection(100)];
 assert.equal(scout(now), luna);
+assert.equal(pick("worker"), "openai/gpt-6.2-sol");
+assert.equal(pick("advisor", "openai"), "openai/gpt-6.3-astra");
 ai.connections[0].samples[0].used = 100;
-assert.equal(scout(now), deepseek);
+assert.throws(() => scout(now), /No available/);
+claude.connections = [connection(10)];
+assert.equal(pick("worker"), "claude-agent/opus");
+assert.equal(pick("advisor", "claude-agent"), "claude-agent/opus#xhigh");
 assert.throws(() => scout(now, []), /No available/);
 assert.equal(scout(now + 151000, catalog.filter(m => m.id !== "gpt-6-luna")), sonnet);
 
@@ -47,8 +53,8 @@ const hook = (name, fn) => { hooks[name] = fn; };
 const ctx = {
   storage, location, options: {},
   session: {
-    hook, get: async ({ sessionID }) => ({ location, parentID: sessionID === "child" ? "parent" : undefined }),
-    switchModel: async ({ model, sessionID }) => { assert.equal(sessionID, "child"); selected = model; },
+    hook, get: async ({ sessionID }) => ({ location, agent: sessionID === "parent" ? "Arch" : "scout", parentID: sessionID === "child" ? "parent" : undefined }),
+    switchModel: async ({ model }) => { selected = model; },
   },
   tool: { hook, transform: fn => fn({ add: t => { tool = t; } }) },
   rpc: Object.assign(() => ({ snapshot: async () => snapshot }), {
@@ -58,15 +64,17 @@ const ctx = {
   provider: { list: async () => ({ data: catalog.map(m => ({ id: m.providerID, activation: "enabled" })) }) },
   event: { async *subscribe() {} },
 };
-const parent = { sessionID: "parent", agent: "architect" };
+const parent = { sessionID: "parent", agent: "Arch" };
 const child = { sessionID: "child", agent: "scout" };
 const call = async (action, props = {}, actor = parent) =>
   JSON.parse((await tool.execute({ action, ...props }, actor)).content);
 const stop = await setup(ctx);
 claude.connections = [connection(20)];
-assert.equal(config.agents.architect.model, undefined);
-assert.equal(routes.architect, undefined);
+assert.equal(config.agents.Arch.model, undefined);
+assert.equal(routes.Arch, undefined);
 ai.connections = [connection(10)];
+assert.equal(pick("advisor", "openai"), "claude-agent/opus#xhigh");
+assert.equal(pick("advisor", "claude-agent"), "openai/gpt-6.3-astra");
 const work = await call("create", { objective: "Migrate", tasks: ["Map", "Check"] });
 await Promise.all(["T1", "T2"].map(task => call("start", { task })));
 const before = id => {
@@ -84,9 +92,7 @@ async function retry(model, status) {
 const first = { providerID: "openai", id: "gpt-6-luna" };
 assert.deepEqual(await retry(first, 429), { retry: true, delay: 0 });
 assert.equal(selected.id, "claude-sonnet-5");
-assert.deepEqual(await retry(selected, 503), { retry: true, delay: 0 });
-assert.equal(selected.id, "deepseek-v4.1-flash-free");
-assert.deepEqual(await retry(selected, 429), { retry: false });
+assert.deepEqual(await retry(selected, 503), { retry: false });
 await assert.rejects(before("duplicate"), /Wait/);
 const report = { task: "T1", evidence: "src/main:3" };
 await assert.rejects(call("verify", report), /Invalid transition/);
@@ -121,4 +127,37 @@ for (const pinned of [false, true]) {
   assert.equal(selected, undefined);
   dispose();
 }
-console.log("OK: Architect — quotas, automatic Luna → Sonnet → DeepSeek, no replay after tools/exhaustion, pinned model, assignments, concurrency, compaction, isolation, resume and evidence.");
+for (const failover of [false, true]) {
+  const dispose = await setup(ctx);
+  await call("create", { objective: "Cross-review", tasks: ["Implement", "Review"] });
+  await call("start", { task: "T1" });
+  const input = { agent: "worker", description: "T1: Implement", prompt: "Code" };
+  await hooks["execute.before"]({ ...parent, id: "w", tool: "subagent", input });
+  assert.equal(input.model, "claude-agent/opus");
+  hooks["execute.after"]({ id: "w", result: { metadata: { sessionID: "child" } } });
+  if (failover) {
+    await retry({ providerID: "claude-agent", id: "opus" }, 503);
+    assert.equal(selected.id, "gpt-6.2-sol");
+    assert.equal(selected.variant, undefined);
+  }
+  await call("report", report, { ...child, agent: "worker" });
+  await call("start", { task: "T2" });
+  dispose();
+  const close = await setup(ctx);
+  const review = { agent: "advisor", description: "T2: Review T1", prompt: "Check" };
+  await hooks["execute.before"]({ ...parent, id: "r", tool: "subagent", input: review });
+  assert.equal(review.model, failover ? "claude-agent/opus#xhigh" : "openai/gpt-6.3-astra");
+  await call("archive");
+  close();
+}
+await setup(ctx);
+const exhausted = { ...parent, error: { status: 402 }, model: first };
+await hooks.retry(exhausted);
+assert.equal(selected.id, "opus");
+assert.equal(await before("onlyClaude"), sonnet);
+hooks["execute.after"]({ id: "onlyClaude" });
+const both = { ...exhausted, model: selected };
+await hooks.retry(both);
+assert.deepEqual(both.decision, { retry: false });
+await assert.rejects(before("none"), /No available/);
+console.log("OK: Arch — quotas, cross-review, fallback, no replay, pinned model, concurrency, compaction, isolation and resume.");
