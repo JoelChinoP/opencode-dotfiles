@@ -1,1 +1,11 @@
-{ "name": "local-image-preview", "private": true, "type": "module", "exports": { "./tui": "./tui.tsx" } }
+{
+  "name": "local-image-preview",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./tui": "./tui.tsx",
+    "./rpc": "./rpc.js",
+    "./gui-experimental": "./gui.cjs"
+  }
+}

@@ -7,9 +7,29 @@ import { fileURLToPath } from "node:url";
 import { join, relative } from "node:path";
 import engram from "../templates/plugins/engram/index.js";
 import { editorArgs } from "../templates/plugins/open-editor/editor.js";
+import { readPreview } from "../templates/plugins/image-preview/png.js";
 import { children, elapsed, state } from "../templates/plugins/subagent-statusline.v2/state.js";
 import "./check-architect.mjs";
 import "./check-cliphop.mjs";
+
+// La RPC de Desktop solo acepta miniaturas PNG del directorio de vistas previas.
+const previewRoot = "/tmp/opencode";
+mkdirSync(previewRoot, { recursive: true, mode: 0o700 });
+const previewName = `preview-test-${crypto.randomUUID()}.png`;
+const previewPath = join(previewRoot, previewName);
+const sample = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+writeFileSync(previewPath, Buffer.from(sample, "base64"), { flag: "wx", mode: 0o600 });
+try {
+  assert.equal(await readPreview(previewName), sample);
+  assert.equal(await readPreview(`../opencode/${previewName}`), "");
+  symlinkSync(previewPath, `${previewPath}-link.png`);
+  assert.equal(await readPreview(`${previewName}-link.png`), "");
+  writeFileSync(previewPath, Buffer.alloc(64));
+  assert.equal(await readPreview(previewName), "");
+} finally {
+  rmSync(`${previewPath}-link.png`, { force: true });
+  rmSync(previewPath, { force: true });
+}
 
 // --- Editores: carpetas locales y nombres de perfil que la CLI reconoce exactamente ---
 const editorTest = mkdtempSync(join(tmpdir(), "opencode-editors-"));

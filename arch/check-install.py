@@ -192,7 +192,7 @@ with (Path.home() / "npm-calls").open("a") as stream:
             cli = json.loads((config_dir / "cli.json").read_text())
             assert cli["session"]["permissions"] == "prompt"
             assert cli["debug"]["turn_tokens"] is True
-            assert cli["plugins"] == ["./plugins/subagent-statusline.v2", "./plugins/open-editor", "./plugins/image-preview",
+            assert cli["plugins"] == ["./plugins/subagent-statusline.v2", "./plugins/open-editor",
                                       "./plugins/cliphop", "-cliphop"] + (["./herdr-opencode"] if shell == "zsh" else [])
             # Account Quota: su única entrada (con opciones) y su copia de ejecución llegan intactas en cada instalación.
             config = json.loads((config_dir / "opencode.jsonc").read_text())

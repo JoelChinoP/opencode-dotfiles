@@ -66,11 +66,15 @@ assert service["hostname"] == "127.0.0.1"
 drift = []
 if type(service.get("port")) is not int or not 0 < service["port"] <= 65535:
     drift.append("service.json necesita un puerto fijo")
-for entry in ("./plugins/subagent-statusline.v2", "./plugins/open-editor", "./plugins/image-preview", "./plugins/cliphop"):
+for entry in ("./plugins/subagent-statusline.v2", "./plugins/open-editor", "./plugins/cliphop"):
     assert entry in cli["plugins"], entry
     plugin = root / entry
     tui = json.loads((plugin / "package.json").read_text())["exports"]["./tui"]
     assert (plugin / tui).is_file(), entry
+assert "./plugins/image-preview" in config["plugins"]
+preview = root / "plugins/image-preview"
+for item in json.loads((preview / "package.json").read_text())["exports"].values():
+    assert (preview / item).is_file(), item
 # Account Quota: una sola entrada de servidor, que trae su TUI y su RPC; nunca en cli.json.
 quota = [entry for entry in config["plugins"] if (entry.get("package") if isinstance(entry, dict) else entry) == "./plugins/account-quota"]
 assert len(quota) == 1, "Account Quota debe registrarse una vez en opencode.jsonc"

@@ -81,6 +81,7 @@
   "plugins": [
     "./plugins/ponytail-session",
     "./plugins/engram",
+    "./plugins/image-preview",
     {
       "package": "./plugins/account-quota",
       "options": {

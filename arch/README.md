@@ -24,6 +24,12 @@ son las fuentes de referencia. No necesitas Bun, Go, SQLite CLI ni TypeScript.
 sudo pacman -Syu --needed qpdf tesseract tesseract-data-spa
 ```
 
+OpenCode Desktop es opcional y usa el mismo perfil, incluido `image-preview`:
+
+```sh
+sudo pacman -Syu --needed opencode-desktop
+```
+
 Las skills base no requieren PyPI. Si una futura skill necesita una librería,
 debe declarar PEP 723 y un lock por script para ejecución bajo demanda con `uv`;
 no se exportará `VIRTUAL_ENV` ni se añadirá un venv al `PATH`. `uv` no se instala
@@ -223,14 +229,33 @@ el uso normal de la TUI por SSH.
 - La statusline de subagentes vive en `templates/plugins/subagent-statusline.v2/`
   y se registra en `cli.json` como plugin de TUI; no consume contexto del modelo y
   solo muestra información en la interfaz.
+- `image-preview` se registra una vez en `opencode.jsonc` para la terminal
+  y Desktop. Desktop muestra los bloques `image-preview` (también `miniatura`)
+  con una ruta `/tmp/opencode/nombre.png` por línea, hasta 32 imágenes.
+  Haz clic para ampliar, usa las flechas para navegar y `Esc` para cerrar.
+  Copiar y descargar usan el equipo local. El servidor de la sesión necesita
+  el plugin para leer PNG propios de hasta 8 MiB, sin enlaces simbólicos.
+  Si falta la imagen o el servidor no ofrece la RPC, se muestra la ruta.
 - ClipHop se instala desactivado. Para habilitarlo en un servidor, conserva
   `./plugins/cliphop` y quita `-cliphop` de `plugins` en su `cli.json`.
   En una sesión SSH directa, copia una captura PNG y pulsa `Ctrl+Alt+V`
   en el prompt. Autoriza la lectura en el terminal local si te lo pide.
   Requiere OSC 5522 (Ghostty 1.4); algunos multiplexores filtran las respuestas.
-  Solo pide PNG (hasta 20 MiB), no rutas del explorador. OpenCode lee el PNG
-  desde un directorio privado en `/tmp` y ClipHop lo elimina tras 10 segundos
-  o al cerrar normalmente. `Ctrl+V` conserva su función habitual.
+  `Ctrl+V` conserva su función habitual. El cliente local puede mantener
+  `-cliphop`: la utilidad de preparación funciona sin activar el plugin local.
+- Para archivos copiados desde Nautilus, añade este atajo a Sway **local**:
+  ```sway
+  bindsym --release Ctrl+Mod1+Shift+v exec test -f ~/.config/opencode/plugins/cliphop/prepare.py && python -I ~/.config/opencode/plugins/cliphop/prepare.py
+  ```
+  Requiere Python, `wl-clipboard`, `wtype` y `notify-send`. En el prompt SSH
+  pulsa `Ctrl+Alt+Shift+V` y acepta en Ghostty. El diálogo puede mostrar
+  «No preview available». Admite hasta 32 PDF, PNG, JPEG, WebP o GIF (20 MiB
+  combinados); el modelo debe admitir el formato. El helper solo se ejecuta
+  bajo demanda: conserva Ctrl+C, reemplaza la selección de clic central
+  (PRIMARY) y ofrece los bytes durante 30 segundos como máximo. No envía
+  rutas locales. El plugin verifica la integridad del lote antes de pegarlo.
+  OpenCode lee los adjuntos desde un directorio privado en `/tmp` y ClipHop
+  los elimina tras 10 segundos o al cerrar normalmente.
 - Account Quota vive en `templates/plugins/account-quota/` y se registra una sola
   vez en `opencode.jsonc`; esa entrada trae su TUI (`/quota`, o `Account quota and
   routing` en `Ctrl+P`) y su RPC. Es una copia solo de ejecución de su proyecto,

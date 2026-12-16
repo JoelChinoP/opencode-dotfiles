@@ -11,8 +11,8 @@
 ## Perfil y despliegue
 
 - `templates/opencode.jsonc` registra los plugins de servidor Architect, Engram, Ponytail y
-  Account Quota; la statusline, el lanzador de editores y `image-preview` de la TUI se registran en
-  `templates/cli.json`. Tras desplegar el perfil, el instalador vuelve a ejecutar
+  Account Quota y `image-preview` (RPC, TUI y Desktop); la statusline, ClipHop
+  y el lanzador de editores se registran en `templates/cli.json`. Tras desplegar el perfil, el instalador vuelve a ejecutar
   la integración oficial de Herdr si encuentra Herdr estable >= 0.9.1 en el PATH.
 - Account Quota (`/quota`) es una copia solo de ejecución de su propio proyecto:
   no la edites aquí. Su única entrada trae también su TUI y su RPC, nunca va en

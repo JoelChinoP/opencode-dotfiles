@@ -1,4 +1,4 @@
-1/** @jsxImportSource @opentui/solid */
+/** @jsxImportSource @opentui/solid */
 import { Plugin } from "@opencode/plugin/tui";
 import { BoxRenderable, ImageRenderable, TextAttributes, type MarkdownCodeBlockRenderer } from "@opentui/core";
 import { useTerminalDimensions } from "@opentui/solid";

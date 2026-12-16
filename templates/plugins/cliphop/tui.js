@@ -1,7 +1,7 @@
 import { Plugin } from "@opencode/plugin/tui";
 import { rmSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { requestImage } from "./clipboard.js";
+import { requestFiles } from "./clipboard.js";
 
 export default Plugin.define({
   id: "cliphop",
@@ -14,7 +14,7 @@ export default Plugin.define({
     const inPrompt = () => keymap.mode.current() === "base" &&
       keymap.commands().some(command => command.id === "prompt.paste");
 
-    async function paste() {
+    async function paste(prepared) {
       const editor = renderer.currentFocusedEditor;
       if (busy || !editor || signal.aborted || !inPrompt()) return;
       const session = ui.router.current().sessionID;
@@ -24,21 +24,25 @@ export default Plugin.define({
       busy = true;
       let directory;
       try {
-        const image = await requestImage(renderer, signal);
+        const files = await requestFiles(renderer, signal, prepared);
         if (!focused()) return;
         directory = await mkdtemp("/tmp/cliphop-");
-        const file = `${directory}/clipboard.png`;
-        await writeFile(file, image, { mode: 0o600, flag: "wx" });
+        const paths = [];
+        for (const { data, ext } of files) {
+          const path = `${directory}/clipboard-${paths.length + 1}.${ext}`;
+          await writeFile(path, data, { mode: 0o600, flag: "wx" });
+          paths.push(path);
+        }
         if (!focused()) return;
-        // OpenCode asynchronously converts a pasted PNG path to an inline attachment.
-        renderer.keyInput.processPaste(Buffer.from(file));
+        // OpenCode reads pasted paths asynchronously before embedding the attachments.
+        renderer.keyInput.processPaste(Buffer.from(paths.join(" ")));
         const pending = directory;
         const cleanup = () => {
           clearTimeout(timer);
           signal.removeEventListener("abort", cleanup);
           process.off("exit", cleanup);
           try { rmSync(pending, { recursive: true, force: true }); } catch {
-            if (!signal.aborted) ui.toast.show({ title: "ClipHop", message: "Could not remove temporary PNG.", variant: "error" });
+            if (!signal.aborted) ui.toast.show({ title: "ClipHop", message: "Could not remove temporary files.", variant: "error" });
           }
         };
         const timer = setTimeout(cleanup, 10000);
@@ -57,9 +61,12 @@ export default Plugin.define({
     keymap.layer(() => ({
       commands: [{
         id: "cliphop.paste", title: "Paste image over SSH", group: "ClipHop",
-        bind: "ctrl+alt+v", run: paste,
+        bind: "ctrl+alt+v", run: () => paste(false),
+      }, {
+        id: "cliphop.files", title: "Paste prepared files over SSH", group: "ClipHop",
+        bind: "ctrl+alt+shift+p", run: () => paste(true),
       }],
-      bindings: ["cliphop.paste"],
+      bindings: ["cliphop.paste", "cliphop.files"],
     }));
     return () => controller.abort();
   },

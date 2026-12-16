@@ -1,6 +1,8 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 
 const png = Buffer.from("image/png").toString("base64");
+const bundle = Buffer.from("application/x-cliphop-v1").toString("base64");
+const limit = 20 * 1024 * 1024;
 const signature = Buffer.from("89504e470d0a1a0a", "hex");
 const end = Buffer.from("0000000049454e44ae426082", "hex");
 const prefix = "\x1b]5522;";
@@ -71,10 +73,43 @@ function filterReplies(parser, id, receive) {
   };
 }
 
-export function requestImage(renderer, signal) {
+function extension(bytes) {
+  const magic = bytes.toString("latin1", 0, 12);
+  if (magic.startsWith("%PDF-") && bytes.subarray(-1024).includes("%%EOF")) return "pdf";
+  if (bytes.subarray(0, 8).equals(signature) && bytes.subarray(-12).equals(end)) return "png";
+  if (magic.startsWith("\xff\xd8\xff")) return "jpg";
+  if (magic.startsWith("GIF89a") || magic.startsWith("GIF87a")) return "gif";
+  if (magic.startsWith("RIFF") && magic.endsWith("WEBP")) return "webp";
+}
+
+// prepare.py sends SHA-256 followed by length-prefixed files, never local paths.
+export function unpack(bytes) {
+  const payload = bytes.subarray(32);
+  if (!payload.length || !createHash("sha256").update(payload).digest().equals(bytes.subarray(0, 32))) {
+    throw new Error("Incomplete file transfer.");
+  }
+  const files = [];
+  let total = 0;
+  for (let pos = 0; pos < payload.length;) {
+    if (pos + 4 > payload.length || files.length >= 32) throw new Error("Invalid file list.");
+    const length = payload.readUInt32BE(pos);
+    pos += 4;
+    total += length;
+    if (!length || total > limit || pos + length > payload.length) throw new Error("Invalid file size.");
+    const data = payload.subarray(pos, pos + length);
+    const ext = extension(data);
+    if (!ext) throw new Error("Invalid or unsupported PDF or image.");
+    files.push({ data, ext });
+    pos += length;
+  }
+  return files;
+}
+
+export async function requestFiles(renderer, signal, prepared = false) {
+  const mime = prepared ? bundle : png;
   const id = randomBytes(12).toString("hex");
-  const request = `\x1b]5522;type=read:id=${id};${png}\x1b\\`;
-  return new Promise((resolve, reject) => {
+  const request = `\x1b]5522;type=read${prepared ? ":loc=primary" : ""}:id=${id};${mime}\x1b\\`;
+  const bytes = await new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     let started = false;
@@ -110,25 +145,21 @@ export function requestImage(renderer, signal) {
       if (!started) return fail("Clipboard request failed.");
       if (status === "DATA") {
         // Drain the remaining frames even on errors, so no bytes reach the prompt.
-        if (!fields.includes(`mime=${png}`) || !data || data.length > 5464) {
+        if (!fields.includes(`mime=${mime}`) || !data || data.length > 5464) {
           failure = "Invalid clipboard chunk.";
           return;
         }
         const chunk = Buffer.from(data, "base64");
         size += chunk.length;
         if (chunk.length > 4096 || chunk.toString("base64") !== data) failure = "Invalid clipboard data.";
-        else if (size > 20 * 1024 * 1024 || chunks.length >= 16384) failure = "Clipboard image too large.";
+        else if (size > limit + (prepared ? 160 : 0) || chunks.length >= 16384) failure = "Clipboard exceeds 20 MiB.";
         else chunks.push(chunk);
         return;
       }
       if (status !== "DONE") return fail("Unexpected clipboard response.");
-      if (!size) return fail("Copy a PNG image, not a file path.");
-      const image = Buffer.concat(chunks, size);
-      if (!image.subarray(0, 8).equals(signature) || !image.subarray(-12).equals(end)) {
-        return fail("Invalid or incomplete PNG.");
-      }
+      if (!size) return fail(prepared ? "File selection expired. Try again." : "Copy a PNG or use Ctrl+Alt+Shift+V for files.");
       finish();
-      resolve(image);
+      resolve(Buffer.concat(chunks, size));
     }
     try {
       renderer.stdout.write(request);
@@ -136,4 +167,7 @@ export function requestImage(renderer, signal) {
       fail("Could not request the clipboard.");
     }
   });
+  if (prepared) return unpack(bytes);
+  if (extension(bytes) !== "png") throw new Error("Invalid or incomplete PNG.");
+  return [{ data: bytes, ext: "png" }];
 }
