@@ -4,25 +4,50 @@ umask 077
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 start=true
-case "${1:-}" in
-  --no-start) start=false ;;
-  '') ;;
-  *) printf 'Uso: bash arch/install.sh [--no-start]\n' >&2; exit 2 ;;
-esac
-[[ $# -le 1 ]] || exit 2
+browse_mode=auto
+for option in "$@"; do
+  case "$option" in
+    --no-start) start=false ;;
+    --with-browse) browse_mode=yes ;;
+    --without-browse) browse_mode=no ;;
+    *) printf 'Uso: bash arch/install.sh [--no-start] [--with-browse | --without-browse]\n' >&2; exit 2 ;;
+  esac
+done
 [[ $EUID -ne 0 ]] || { echo 'Ejecuta como usuario, sin sudo.' >&2; exit 1; }
 [[ -f /etc/arch-release ]] || { echo 'Este instalador es para Arch Linux.' >&2; exit 1; }
 
 missing=()
-for command in opencode python node npm curl tar sha256sum git rg pandoc libreoffice pdfinfo pdftotext pdftoppm chromium dot fc-match timeout; do
+for command in opencode python node npm curl tar sha256sum git rg pandoc pdfinfo pdftotext pdftoppm chromium dot fc-match timeout; do
   command -v "$command" >/dev/null || missing+=("$command")
 done
 if ((${#missing[@]})); then
   printf 'Faltan comandos: %s\n' "${missing[*]}" >&2
-  echo 'Ejecuta: sudo pacman -Syu --needed opencode python nodejs npm curl tar coreutils git ripgrep pandoc libreoffice-still poppler chromium graphviz fontconfig noto-fonts' >&2
+  echo 'Ejecuta: sudo pacman -Syu --needed opencode python nodejs npm curl tar coreutils git ripgrep pandoc poppler chromium graphviz fontconfig noto-fonts' >&2
   exit 1
 fi
 [[ $(opencode --version) == 'opencode v2.'* ]] || { echo 'Se requiere OpenCode V2.' >&2; exit 1; }
+if [[ $browse_mode == auto && -t 0 ]]; then
+  while read -r -p '¿Instalar y configurar Browse? [s/n/Enter: conservar el estado actual] ' answer; do
+    case "${answer,,}" in
+      s|si|sí|y|yes) browse_mode=yes; break ;;
+      n|no) browse_mode=no; break ;;
+      '') break ;;
+    esac
+  done
+fi
+if [[ -t 0 ]]; then
+  echo 'LibreOffice: 1) Normal  2) Solo CLI (ocultar del lanzador y de Abrir con)  3) Omitir'
+  while read -r -p 'Selecciona una opción [3]: ' answer; do
+    case "$answer" in
+      1) bash "$root/arch/libreoffice.sh" normal; break ;;
+      2) bash "$root/arch/libreoffice.sh" cli; break ;;
+      3|'') break ;;
+    esac
+  done
+fi
+if ! command -v libreoffice >/dev/null; then
+  echo 'Sin LibreOffice: la conversión automática de DOCX/PPTX a PDF no estará disponible.' >&2
+fi
 node_major="$(node -p 'Number(process.versions.node.split(".")[0])')"
 [[ $node_major =~ ^[0-9]+$ && $node_major -ge 22 ]] || { echo 'Modern Web Guidance requiere Node.js 22 o posterior.' >&2; exit 1; }
 for font in 'Noto Sans' 'Noto Serif'; do
@@ -168,13 +193,42 @@ cp -R "$root/templates/plugins" "$root/templates/skills" "$stage/"
 npm ci --prefix "$stage/plugins/ponytail-session" --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error
 # La conexión al servicio pertenece al runtime, no al perfil de agentes.
 if [[ -f $config_dir/service.json ]]; then cp "$config_dir/service.json" "$stage/"; fi
-python -I - "$stage" "$engram" "$config_dir" "$service_port" <<'PY'
-import json, pathlib, sys
+browse=""
+if [[ $browse_mode == yes ]]; then
+  browse="${XDG_BIN_HOME:-$HOME/.local/bin}/browse"
+  if [[ -n ${OPENCODE_BROWSER_HOME:-} ]]; then browse="$OPENCODE_BROWSER_HOME/bin/browse"; fi
+  [[ $browse == /* ]] || browse="$HOME/.local/bin/browse"
+  if [[ ! -x $browse ]]; then
+    curl -fsSL https://opencode.ai/browse/install -o "$work/install-browse"
+    bash "$work/install-browse" --no-setup
+    [[ -x $browse ]] || { echo "No se encontró Browse en $browse" >&2; exit 1; }
+  fi
+fi
+python -I - "$stage" "$engram" "$config_dir" "$service_port" "$browse" "$browse_mode" <<'PY'
+import json, os, pathlib, sys
 root = pathlib.Path(sys.argv[1])
 path = root / "opencode.jsonc"
 config = json.loads(path.read_text())
 config["mcp"]["servers"]["engram"]["command"][0] = sys.argv[2]
 config["skills"] = [str(pathlib.Path(sys.argv[3]) / "skills")]
+previous = pathlib.Path(sys.argv[3]) / "opencode.jsonc"
+if sys.argv[6] == "auto" and previous.is_file():
+    try:
+        server = json.loads(previous.read_text()).get("mcp", {}).get("servers", {}).get("browse")
+    except (ValueError, AttributeError):
+        print("Perfil anterior no legible como JSON; usa --with-browse para incluir Browse.", file=sys.stderr)
+    else:
+        if isinstance(server, dict) and server.get("type") == "local":
+            command = server.get("command")
+            if isinstance(command, list) and command[1:] == ["mcp"] and isinstance(command[0], str):
+                binary = pathlib.Path(command[0])
+                if binary.is_absolute() and binary.name == "browse" and binary.is_file() and os.access(binary, os.X_OK):
+                    config["mcp"]["servers"]["browse"] = server
+if sys.argv[5]:
+    config["mcp"]["servers"]["browse"] = {
+        "type": "local", "command": [sys.argv[5], "mcp"], "cwd": str(pathlib.Path.home()),
+        "pool": True, "environment": {"OPENCODE_BROWSER_RUNTIME": "auto-update"},
+    }
 path.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n")
 # Solo se edita el staging; formato generado por service set hostname en V2.
 path = root / "service.json"
@@ -306,6 +360,14 @@ PY
     fi
   else
     printf 'Herdr omitido: se requiere una versión estable >= 0.9.1; detectado %s.\n' "$herdr_version" >&2
+  fi
+fi
+
+if [[ $browse_mode == yes ]]; then
+  if [[ -t 0 ]] && "$browse" status --json | python -I -c 'import json,sys; sys.exit(json.load(sys.stdin).get("pairingState") != "unpaired")'; then
+    "$browse" extension && "$browse" pair || echo 'Vinculación pendiente. Ejecuta browse pair para reintentar.' >&2
+  else
+    printf 'Browse configurado. Para vincular otro navegador: %q extension y %q pair.\n' "$browse" "$browse"
   fi
 fi
 

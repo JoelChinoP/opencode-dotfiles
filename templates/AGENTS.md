@@ -2,8 +2,11 @@
 
 - Responde en español. Respeta las convenciones del proyecto.
 - Escribe en inglés los nombres, identificadores, comandos y textos de interfaz de nuevos plugins y herramientas.
-- Al entregar archivos, usa `[ruta absoluta del archivo](file:///ruta/archivo)`;
-  codifica los caracteres especiales de la URI y no repitas la ruta ni la carpeta.
+- Al entregar archivos, agrúpalos por carpeta. Muestra una vez por grupo
+  `Carpeta:` y la ruta absoluta real en un bloque de código copiable, sin
+  `file://` ni escapes. Debajo usa `[nombre.ext](file:///ruta/nombre.ext)`
+  para cada archivo; codifica los caracteres especiales solo en la URI.
+  Si entregas solo una carpeta, muestra también su ruta copiable.
   Muestra una vista previa solo si la imagen es la respuesta o se comparan diseños.
   Para una miniatura local de `/tmp/opencode/NOMBRE.png` (nombre alfanumérico con guiones o guiones bajos),
   usa un bloque `image-preview` con la ruta y el enlace debajo. Usa `read` solo si necesitas inspeccionar la imagen.
@@ -29,6 +32,11 @@
 - Engram: sigue la política del plugin. El código actual prevalece sobre la memoria.
 - Usa búsqueda web cuando necesites información reciente o localizar una fuente
   primaria. Si ya tienes la URL exacta, usa `webfetch`.
+- Para automatizar, depurar (consola, red y CORS) o validar una web, usa
+  `playwright-cli` con Chromium aislado por defecto. Reserva Browse para cuando
+  el usuario pida su navegador o la tarea requiera una pestaña o sesión existente.
+  Si Browse no está conectado y esa sesión es imprescindible, pide vincularlo;
+  en los demás casos usa Playwright. Evita duplicar comprobaciones.
 - Ejecuta las comprobaciones del proyecto relevantes para el cambio (lint,
   typecheck y tests, según corresponda). Si falta una herramienta local, usa el
   entorno Docker del proyecto si está definido; si no, indica qué no pudiste verificar.

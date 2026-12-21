@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-for command in python pandoc libreoffice pdfinfo pdftotext pdftoppm; do
+for command in python pandoc libreoffice pdfinfo pdftotext pdftoppm timeout; do
   command -v "$command" >/dev/null || { echo "Falta $command para el smoke documental." >&2; exit 1; }
 done
 
@@ -35,7 +35,7 @@ import pathlib, sys
 print(pathlib.Path(sys.argv[1]).resolve().as_uri())
 PY
 )"
-libreoffice "-env:UserInstallation=$profile_uri" --headless --convert-to pdf \
+timeout --kill-after=5s 120s libreoffice "-env:UserInstallation=$profile_uri" --headless --convert-to pdf \
   --outdir "$work/render" "$work/output.docx" >/dev/null
 pdfinfo "$work/render/output.pdf" >"$work/pdfinfo.txt"
 grep -Eq '^Pages:[[:space:]]+1$' "$work/pdfinfo.txt"

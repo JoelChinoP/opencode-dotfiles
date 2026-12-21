@@ -1,11 +1,11 @@
 export const states = {
-  running: { label: "Running", tone: "info", active: true, order: 0 },
-  permission: { label: "Awaiting permission", tone: "warning", active: true, order: 1 },
-  question: { label: "Awaiting response", tone: "warning", active: true, order: 1 },
-  failed: { label: "Failed", tone: "error", active: false, order: 2 },
-  interrupted: { label: "Interrupted", tone: "warning", active: false, order: 3 },
-  idle: { label: "Idle", tone: null, active: false, order: 4 },
-  done: { label: "Completed", tone: "success", active: false, order: 5 },
+  running: { label: "Running", tone: "info", active: true },
+  permission: { label: "Awaiting permission", tone: "warning", active: true },
+  question: { label: "Awaiting response", tone: "warning", active: true },
+  failed: { label: "Failed", tone: "error", active: false },
+  interrupted: { label: "Interrupted", tone: "warning", active: false },
+  idle: { label: "Idle", tone: null, active: false },
+  done: { label: "Completed", tone: "success", active: false },
 };
 
 export function state(context, session) {
@@ -27,8 +27,8 @@ export function children(context, sessionID) {
     .map((id) => context.data.session.get(id))
     .filter((session) => session?.parentID && !session.time.archived)
     .sort((left, right) =>
-      states[state(context, left)].order - states[state(context, right)].order ||
-      right.time.updated - left.time.updated,
+      Number(state(context, right) === "running") - Number(state(context, left) === "running") ||
+      left.time.created - right.time.created,
     );
 }
 

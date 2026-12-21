@@ -53,7 +53,7 @@ const hook = (name, fn) => { hooks[name] = fn; };
 const ctx = {
   storage, location, options: {},
   session: {
-    hook, get: async ({ sessionID }) => ({ location, agent: sessionID === "parent" ? "Arch" : "scout", parentID: sessionID === "child" ? "parent" : undefined }),
+    hook, get: async ({ sessionID }) => ({ location, agent: sessionID === "parent" ? "arch" : "scout", parentID: sessionID === "child" ? "parent" : undefined }),
     switchModel: async ({ model }) => { selected = model; },
   },
   tool: { hook, transform: fn => fn({ add: t => { tool = t; } }) },
@@ -64,14 +64,14 @@ const ctx = {
   provider: { list: async () => ({ data: catalog.map(m => ({ id: m.providerID, activation: "enabled" })) }) },
   event: { async *subscribe() {} },
 };
-const parent = { sessionID: "parent", agent: "Arch" };
+const parent = { sessionID: "parent", agent: "arch" };
 const child = { sessionID: "child", agent: "scout" };
 const call = async (action, props = {}, actor = parent) =>
   JSON.parse((await tool.execute({ action, ...props }, actor)).content);
 const stop = await setup(ctx);
 claude.connections = [connection(20)];
-assert.equal(config.agents.Arch.model, undefined);
-assert.equal(routes.Arch, undefined);
+assert.equal(config.agents.arch.model, undefined);
+assert.equal(routes.arch, undefined);
 ai.connections = [connection(10)];
 assert.equal(pick("advisor", "openai"), "claude-agent/opus#xhigh");
 assert.equal(pick("advisor", "claude-agent"), "openai/gpt-6.3-astra");
@@ -115,7 +115,7 @@ await call("resume", { contract: work.id }, resumed);
 assert.equal(await call("read"), "No active contract");
 for (const task of ["T1", "T2"]) await call("verify", { task, evidence: "Validated against main" }, resumed);
 assert.equal((await call("read", {}, resumed)).done, true);
-assert.match(updates.at(-1).label, /2\/2 verified/);
+assert.equal(updates.at(-1).label, "Arch 2/2");
 for (const pinned of [false, true]) {
   const dispose = await setup(ctx);
   const input = { agent: "scout", description: "Map callers", prompt: "Locate", model: pinned ? luna : undefined };
@@ -127,6 +127,38 @@ for (const pinned of [false, true]) {
   assert.equal(selected, undefined);
   dispose();
 }
+for (const [model, expected] of [
+  ["claude-agent/opus", "openai/gpt-6.3-astra"],
+  ["openai/gpt-6.2-sol", "claude-agent/opus#xhigh"],
+  ["openai/gpt-6.3-astra", "claude-agent/opus#xhigh"],
+]) {
+  const [providerID, id] = model.split("/");
+  const session = { location, agent: "arch", model: { providerID, id } };
+  const dispose = await setup({ ...ctx, session: { ...ctx.session, get: async () => session } });
+  async function review(description) {
+    const input = { agent: "advisor", description, prompt: "Check" };
+    await hooks["execute.before"]({ ...parent, id: "review", tool: "subagent", input });
+    hooks["execute.after"]({ id: "review" });
+    assert.equal(input.model, expected);
+  }
+  storage.set("author:parent", expected.split("/")[0]);
+  await review("Review Arch");
+  await call("create", { objective: "Extend", tasks: ["Implement"] });
+  await call("start", { task: "T1" });
+  await call("report", { ...report, next: "Assess risk" });
+  await assert.rejects(call("add", { tasks: Array(24).fill("Extra") }), /24/);
+  await assert.rejects(call("add", { tasks: ["Valid", " "] }), /characters/);
+  const extended = await call("add", { tasks: ["Review"] });
+  assert.equal(extended.next, "Assess risk");
+  assert.equal(extended.tasks[0].evidence, report.evidence);
+  assert.deepEqual(extended.tasks[1], { id: "T2", acceptance: "Review", state: "pending" });
+  await call("start", { task: "T2" });
+  session.model = { providerID: expected.split("/")[0], id: expected.split("/")[1] };
+  await review("T2: Review T1");
+  await call("archive");
+  await assert.rejects(call("add", { tasks: ["Extra"] }), /No active/);
+  dispose();
+}
 for (const failover of [false, true]) {
   const dispose = await setup(ctx);
   await call("create", { objective: "Cross-review", tasks: ["Implement", "Review"] });
@@ -135,6 +167,7 @@ for (const failover of [false, true]) {
   await hooks["execute.before"]({ ...parent, id: "w", tool: "subagent", input });
   assert.equal(input.model, "claude-agent/opus");
   hooks["execute.after"]({ id: "w", result: { metadata: { sessionID: "child" } } });
+  await assert.rejects(call("add", { tasks: ["Extra"] }, { ...child, agent: "worker" }), /Not an Architect/);
   if (failover) {
     await retry({ providerID: "claude-agent", id: "opus" }, 503);
     assert.equal(selected.id, "gpt-6.2-sol");
@@ -160,4 +193,4 @@ const both = { ...exhausted, model: selected };
 await hooks.retry(both);
 assert.deepEqual(both.decision, { retry: false });
 await assert.rejects(before("none"), /No available/);
-console.log("OK: Arch — quotas, cross-review, fallback, no replay, pinned model, concurrency, compaction, isolation and resume.");
+console.log("OK: Arch — quotas, primary/worker cross-review, contract expansion, fallback, no replay, pinned model, concurrency, compaction, isolation and resume.");

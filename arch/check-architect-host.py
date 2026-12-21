@@ -114,13 +114,13 @@ with tempfile.TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0)
         else:
             raise RuntimeError("Fixture models did not load")
         agents = {a["id"]: a["name"] for a in api("/api/agent")}
-        assert agents.get("Arch") == "Arch" and "architect" not in agents, agents
+        assert agents.get("arch") == "arch" and "architect" not in agents, agents
         model = {"providerID": "lead", "id": "demo", "variant": "medium"}
-        session = api("/api/session", {"title": "Arch fixture", "agent": "Arch", "model": model})["id"]
+        session = api("/api/session", {"title": "Arch fixture", "agent": "arch", "model": model})["id"]
         api(f"/api/session/{session}/command", {"name": "goal", "text": "fixture-request"})
         assert finished.wait(15), calls
         info = api(f"/api/session/{session}")
-        assert info["agent"] == "Arch" and info["model"] == model
+        assert info["agent"] == "arch" and info["model"] == model
         assert [name for name in calls if name != "lead"] == providers[1:], calls
         print("OK: Architect + /goal → one Scout → 429 → 503 → success → goal review; primary model preserved:", calls)
     finally:

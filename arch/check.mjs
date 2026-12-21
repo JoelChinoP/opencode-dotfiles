@@ -97,7 +97,14 @@ assert.deepEqual(childSessions.map((session) => state(childContext, session)),
   ["done", "interrupted", "failed", "running", "permission", "question", "idle", "running"]);
 assert.deepEqual(children(childContext).map((session) => session.id), []);
 assert.deepEqual(children(childContext, "root").map((session) => session.id),
-  ["busy-newer", "busy", "waiting", "question", "error", "stopped", "unknown", "done"]);
+  ["busy", "busy-newer", "done", "stopped", "error", "waiting", "question", "unknown"]);
+childSessions[7].time.created = 100;
+childSessions[2].time.created = 200;
+running.clear();
+assert.deepEqual(children(childContext, "root").map((session) => session.id),
+  ["done", "stopped", "busy", "waiting", "question", "unknown", "busy-newer", "error"]);
+running.add("error");
+assert.equal(children(childContext, "root")[0].id, "error");
 assert.equal(elapsed(childSessions[0], false, 999000), "1m 5s");
 assert.equal(elapsed(childSessions[3], true, 125000), "2m 5s");
 

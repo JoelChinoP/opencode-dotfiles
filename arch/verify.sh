@@ -21,13 +21,19 @@ import hashlib, json, os, pathlib, shutil, subprocess, sys
 root = pathlib.Path(sys.argv[1])
 config = json.loads((root / "opencode.jsonc").read_text())
 servers = config["mcp"]["servers"]
-assert set(servers) == {"context7", "engram", "codegraph"}
+assert set(servers) - {"browse"} == {"context7", "engram", "codegraph"}
+if "browse" in servers:
+    browse = servers["browse"]
+    binary, action = browse["command"]
+    path = pathlib.Path(binary)
+    assert browse["type"] == "local" and action == "mcp" and path.name == "browse"
+    assert path.is_absolute() and path.is_file() and os.access(path, os.X_OK), "Browse no ejecutable"
 assert not servers["context7"].get("disabled")
 assert not servers["engram"].get("disabled")
 assert servers["codegraph"] == {"type": "local", "command": ["codegraph", "serve", "--mcp"], "disabled": True}
 assert "agent" not in config
 assert config["default_agent"] == "build"
-assert config["agents"]["Arch"]["mode"] == "primary"
+assert config["agents"]["arch"]["mode"] == "primary"
 assert all(config["agents"][role]["mode"] == "subagent" for role in ("worker", "advisor", "scout"))
 assert any(isinstance(p, dict) and p.get("package") == "./plugins/architect" for p in config["plugins"])
 assert (root / "plugins/architect/tui.tsx").is_file()
@@ -181,7 +187,8 @@ for attempt in range(30):
     servers = {s["name"]: s["status"]["status"] for s in api("/api/mcp")}
     skills = {s["id"]: s for s in api("/api/skill")}
     ready = all(plugins.get(name) == "active" for name in ("engram", "ponytail", "account-quota", "architect"))
-    ready = ready and servers == {"context7": "connected", "engram": "connected", "codegraph": "disabled"}
+    required = {name: state for name, state in servers.items() if name != "browse"}
+    ready = ready and required == {"context7": "connected", "engram": "connected", "codegraph": "disabled"}
     ready = ready and managed_skills <= set(skills)
     ready = ready and skills.get("modern-web-guidance", {}).get("autoinvoke", True) is True
     ready = ready and {"ponytail", "ponytail-review", "ponytail-audit", "ponytail-debt", "ponytail-gain", "ponytail-help"} <= set(skills)

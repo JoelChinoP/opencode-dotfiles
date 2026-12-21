@@ -6,7 +6,7 @@ Ejecuta tú, si falta algún paquete:
 
 ```sh
 sudo pacman -Syu --needed opencode python nodejs npm curl tar coreutils git ripgrep \
-  pandoc libreoffice-still poppler chromium graphviz fontconfig noto-fonts
+  pandoc poppler chromium graphviz fontconfig noto-fonts
 opencode --version
 ```
 
@@ -17,6 +17,26 @@ Python se usa con su biblioteca estándar y `-I`; no se activa ningún venv ni s
 instalan librerías globales. Node.js 22+ y npm instalan los runtimes Playwright,
 PptxGenJS y Modern Web Guidance fijados por lockfile. Graphviz renderiza los diagramas editables y Noto Sans/Serif
 son las fuentes de referencia. No necesitas Bun, Go, SQLite CLI ni TypeScript.
+
+LibreOffice (`libreoffice-still`) es opcional para instalar OpenCode. Los scripts
+`check-documents.sh`, `check-visuals.py` y `document-files/scripts/render.sh`
+lo requieren para la revisión documental. La conversión de DOCX/PPTX a PDF
+invoca `libreoffice --headless`; el perfil no usa ONLYOFFICE para esa operación.
+
+Instala el paquete con `sudo pacman -S --needed libreoffice-still` antes de
+elegir **1. Normal** o **2. Solo CLI** en la terminal. **3. Omitir** (Enter o sin
+terminal) mantiene el estado actual. Para cambiarlo sin redesplegar OpenCode:
+
+```sh
+bash arch/libreoffice.sh cli
+bash arch/libreoffice.sh normal  # revierte solo las entradas creadas por el script
+```
+
+El modo CLI oculta los identificadores de escritorio de LibreOffice para el
+usuario en el lanzador y en «Abrir con». Respeta entradas personalizadas y
+enlaces de Stow. No modifica preferencias MIME, servicios ni paquetes.
+Las conversiones usan un perfil temporal aislado y terminan al exportar
+(límite de 120 segundos, con 5 segundos de gracia).
 
 `qpdf` y `tesseract` son capacidades documentales opcionales:
 
@@ -299,6 +319,28 @@ Para otros clientes, el instalador conserva la configuración base `lite` en
 Para volver a la base inicial de OpenCode usa `/ponytail default lite`.
 No cambia niveles seleccionados explícitamente en otros chats.
 
+### Browse opcional
+
+En una terminal, `bash arch/install.sh` pregunta si quieres instalar y configurar
+Browse. **Sí** (`--with-browse`) activa el MCP y ofrece la vinculación si falta.
+**No** (`--without-browse`) omite el MCP incluso si estaba configurado, sin borrar
+el binario ni la extensión. **Enter** o una ejecución sin terminal conserva el
+registro local anterior si su binario sigue disponible; en una instalación nueva
+omite Browse. Las dos opciones evitan la pregunta.
+
+`--with-browse` reutiliza el binario de Browse en la ruta
+del instalador oficial o lo descarga del canal estable. Registra el MCP local
+en el perfil de OpenCode antes de validarlo. Se puede combinar con `--no-start`.
+Para vincular un navegador por primera vez, ejecuta `browse extension`, instala
+la extensión en el perfil elegido y sigue las instrucciones de `browse pair`.
+
+`verify.sh --live` muestra el estado del MCP opcional sin exigir un navegador abierto.
+
+La regla de `AGENTS.md` da prioridad a Playwright CLI en Chromium aislado para
+automatización, pruebas y depuración, incluidas consola, red y CORS. Browse se
+reserva para peticiones de usar el navegador del usuario o tareas que necesitan
+una sesión o pestaña existente.
+
 ### Herdr opcional
 
 Herdr es opcional. Si su binario estable 0.9.1 o posterior ya está en el PATH,
@@ -333,7 +375,8 @@ Con Herdr >= 0.9.5, registra una vez el manejador opcional desde este checkout:
 herdr plugin link "$PWD/arch/herdr-file-links"
 ```
 
-La regla global entrega archivos como `[ruta absoluta](file:///ruta/archivo)`.
+La regla global muestra la ruta absoluta copiable de cada carpeta y, debajo,
+sus archivos como `[nombre.ext](file:///ruta/nombre.ext)`.
 **Ctrl+clic** muestra el archivo seleccionado en el explorador mediante
 `org.freedesktop.FileManager1.ShowItems` (por ejemplo, Nautilus). Requiere
 `busctl` de systemd y una sesión gráfica local con ese servicio D-Bus.

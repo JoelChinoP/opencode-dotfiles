@@ -3,6 +3,7 @@
 import os
 import hashlib
 import json
+import pty
 from pathlib import Path
 import shutil
 import subprocess
@@ -32,6 +33,25 @@ with tempfile.TemporaryDirectory(prefix="opencode-install-") as temporary:
         # Dobles locales: el instalador solo necesita las versiones en --no-start.
         binaries = home / "bin"
         binaries.mkdir()
+        env.pop("OPENCODE_BROWSER_HOME", None)
+        env["XDG_BIN_HOME"] = str(binaries)
+        curl = binaries / "curl"
+        curl.write_text('''#!/usr/bin/env bash
+[[ $* == "-fsSL https://opencode.ai/browse/install -o "* ]] || exit 1
+cat > "$4" <<'INSTALL'
+[[ $1 == --no-setup && ! -e $XDG_BIN_HOME/browse ]] || exit 1
+cat > "$XDG_BIN_HOME/browse" <<'BROWSE'
+#!/bin/bash
+case "$*" in
+  "status --json") echo '{"pairingState":"unpaired"}' ;;
+  extension|pair) echo "$1" >> "$HOME/browse-calls" ;;
+  *) exit 1 ;;
+esac
+BROWSE
+chmod +x "$XDG_BIN_HOME/browse"
+INSTALL
+''')
+        curl.chmod(0o755)
         opencode = binaries / "opencode"
         opencode.write_text('''#!/usr/bin/env python3
 import sys
@@ -166,10 +186,31 @@ with (Path.home() / "npm-calls").open("a") as stream:
             env.pop("OPENCODE_SERVICE_PORT", None)
             if not installation:
                 env["OPENCODE_SERVICE_PORT"] = "4198"
-            subprocess.run(
-                ["bash", str(root / "arch/install.sh"), "--no-start"],
-                env=env, cwd=home, check=True, capture_output=True, text=True,
-            )
+            command = ["bash", str(root / "arch/install.sh"), "--no-start"]
+            if not installation:
+                master, slave = pty.openpty()
+                try:
+                    office_cli = shell == "zsh" and shutil.which("libreoffice", path=env["PATH"])
+                    os.write(master, (b"s\n" if shell == "zsh" else b"n\n") + (b"2\n" if office_cli else b"3\n"))
+                    result = subprocess.run(command, stdin=slave, env=env, cwd=home, check=True,
+                                            capture_output=True, text=True, timeout=60)
+                    assert "configurar Browse" in result.stderr
+                    assert "Solo CLI" in result.stdout
+                    if office_cli:
+                        apps = Path(env["XDG_DATA_HOME"]) / "applications"
+                        writer = apps / "libreoffice-writer.desktop"
+                        assert "Hidden=true" in writer.read_text()
+                        calc = apps / "libreoffice-calc.desktop"
+                        calc.write_text("# custom\n")
+                        subprocess.run(["bash", root / "arch/libreoffice.sh", "normal"], env=env,
+                                       cwd=home, check=True, capture_output=True)
+                        assert not writer.exists() and calc.read_text() == "# custom\n"
+                finally:
+                    os.close(master)
+                    os.close(slave)
+            else:
+                subprocess.run(command, stdin=subprocess.DEVNULL, env=env, cwd=home,
+                               check=True, capture_output=True, text=True)
             backup, = set((install_dir / "backups").glob("install.*")) - backups
             if not previous:
                 assert not (backup / "opencode").is_symlink()
@@ -196,6 +237,11 @@ with (Path.home() / "npm-calls").open("a") as stream:
                                       "./plugins/cliphop", "-cliphop"] + (["./herdr-opencode"] if shell == "zsh" else [])
             # Account Quota: su única entrada (con opciones) y su copia de ejecución llegan intactas en cada instalación.
             config = json.loads((config_dir / "opencode.jsonc").read_text())
+            if shell == "zsh":
+                assert config["mcp"]["servers"]["browse"]["command"] == [str(binaries / "browse"), "mcp"]
+                assert (home / "browse-calls").read_text().splitlines() == ["extension", "pair"]
+            else:
+                assert "browse" not in config["mcp"]["servers"] and not (binaries / "browse").exists()
             assert config["mcp"]["servers"]["engram"]["command"] == [str(engram), "mcp", "--tools=agent"]
             assert config["plugins"] == json.loads((root / "templates/opencode.jsonc").read_text())["plugins"]
             assert {p.name: p.read_bytes() for p in (config_dir / "plugins/account-quota").iterdir()} == {
@@ -261,7 +307,7 @@ with (Path.home() / "npm-calls").open("a") as stream:
 
         snapshot = {str(p.relative_to(config_dir)): p.read_bytes() for p in config_dir.rglob("*") if p.is_file()}
         before = target.read_text()
-        result = subprocess.run(["bash", str(root / "arch/install.sh"), "--no-start"],
+        result = subprocess.run(command, stdin=subprocess.DEVNULL,
                                 env=env | {"OC_TEST_FAIL_SWAP": "1"}, cwd=home, capture_output=True, text=True)
         assert result.returncode != 0
         assert snapshot == {str(p.relative_to(config_dir)): p.read_bytes() for p in config_dir.rglob("*") if p.is_file()}
@@ -272,7 +318,7 @@ with (Path.home() / "npm-calls").open("a") as stream:
         backups = set((install_dir / "backups").iterdir())
         for content in ("{ JSON inválido", "[]"):
             ponytail_config.write_text(content)
-            result = subprocess.run(["bash", str(root / "arch/install.sh"), "--no-start"],
+            result = subprocess.run(command, stdin=subprocess.DEVNULL,
                                     env=env, cwd=home, capture_output=True, text=True)
             assert result.returncode != 0
             assert backups == set((install_dir / "backups").iterdir())
@@ -289,7 +335,7 @@ with (Path.home() / "npm-calls").open("a") as stream:
         for content in ("{ JSON inválido", json.dumps(invalid_cli)):
             (broken / "templates/cli.json").write_text(content)
             backups = set((install_dir / "backups").iterdir())
-            result = subprocess.run(["bash", str(broken / "arch/install.sh"), "--no-start"],
+            result = subprocess.run(["bash", str(broken / "arch/install.sh"), "--no-start"], stdin=subprocess.DEVNULL,
                                     env=env | {"PYTHONOPTIMIZE": "1"}, cwd=home, capture_output=True, text=True)
             assert result.returncode != 0
             assert backups == set((install_dir / "backups").iterdir())
@@ -297,12 +343,14 @@ with (Path.home() / "npm-calls").open("a") as stream:
             assert target.read_text() == before
 
         if shell == "zsh":
-            result = subprocess.run(["bash", str(root / "arch/install.sh"), "--no-start"],
+            result = subprocess.run([*command, "--without-browse"],
                                     env=env | {"OC_TEST_HERDR_VERSION": "0.8.2"}, cwd=home, check=True, capture_output=True, text=True)
             assert "Herdr omitido" in result.stderr
+            assert "browse" not in json.loads((config_dir / "opencode.jsonc").read_text())["mcp"]["servers"]
+            assert (binaries / "browse").exists()
             assert not (config_dir / "herdr-opencode").exists()
             assert len((home / "herdr-calls").read_text().splitlines()) == 2
-            result = subprocess.run(["bash", str(root / "arch/install.sh"), "--no-start"],
+            result = subprocess.run([*command, "--with-browse"], stdin=subprocess.DEVNULL,
                                     env=env | {"OC_TEST_HERDR_FAIL": "1"}, cwd=home, capture_output=True, text=True)
             assert result.returncode != 0
             assert "falló la integración opcional de Herdr" in result.stderr

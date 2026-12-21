@@ -56,6 +56,15 @@ ajustes, fijando la escucha en `127.0.0.1`. El perfil se valida antes de reempla
 el anterior. No ejecuta `sudo` ni instala paquetes con pacman por ti.
 
 Para desplegar sin reiniciar el servicio: `bash arch/install.sh --no-start`.
+
+Playwright CLI es obligatorio y se usa por defecto para automatización, pruebas
+y depuración web. El instalador pregunta si quieres configurar
+[Browse opcional](arch/README.md#browse-opcional). Pulsa Enter para conservar
+el estado actual o usa `--with-browse` / `--without-browse` para decidir sin la pregunta.
+
+Si tienes LibreOffice instalado, elige **2. Solo CLI** para ocultarlo del
+lanzador y de «Abrir con» y conservar la conversión automática de documentos.
+También puedes hacerlo por separado con `bash arch/libreoffice.sh cli`.
 La [verificación](docs/verificacion.md) distingue las pruebas aisladas de la
 sincronización con la instalación del equipo.
 
@@ -129,12 +138,21 @@ Pide un plan para investigar sin editar, o pide implementar para ejecutar.
   solo donde exista un índice vigente. Sin índice o sin CLI sigue con búsqueda
   normal. El MCP global sigue apagado. Si quieres indexar un proyecto, ejecuta
   allí `codegraph init` (crea `.codegraph/`; nunca lo hace Architect).
+- Arch decide si delegar sin que tengas que pedirlo y reevalúa la decisión
+  si cambia el alcance o el riesgo. Resuelve directamente tareas sencillas o
+  muy acopladas. Delega investigaciones amplias a `scout`, partes independientes
+  de una implementación a `worker` y revisiones de alto impacto a `advisor`,
+  incluso en cambios pequeños de autenticación, permisos o migraciones con riesgo
+  de pérdida de datos.
 - Hasta dos delegaciones simultáneas. `scout` investiga con Luna Low → Sonnet
   Low. `worker` implementa con Opus (`claude-agent/opus`) → Sol 6.2, ambos
   con esfuerzo predeterminado. `advisor` usa Opus XHigh → Astra 6.3 predeterminado.
-  A igual prioridad de cuota, revisa Astra si implementó Opus y viceversa.
-  Usa `T3: Review T2` para indicar la tarea implementada; si se omite, se usa
-  el último informe de implementación. Si solo queda un proveedor, asume los tres roles.
+  A igual prioridad de cuota, Astra revisa a Opus y Opus revisa a Sol o Astra.
+  Arch indica `T3: Review T2` para revisar la tarea T2 según el proveedor que
+  la informó, o `Review Arch` para revisar trabajo propio sin contrato. Sin
+  referencia se usa el último informe de Arch o worker del contrato activo,
+  o el último worker de la sesión sin contrato; en su defecto, el modelo principal.
+  Si solo queda un proveedor, asume los tres roles.
   Los modelos explícitos se respetan. Ante errores de proveedor como 429 o 503,
   el plugin cambia automáticamente de modelo y reintenta el paso en la **misma**
   sesión hija. No repite rutas, no reenvía la misión ni vuelve a ejecutar trabajo
@@ -149,7 +167,9 @@ Pide un plan para investigar sin editar, o pide implementar para ejecutar.
   evidencias y siguiente paso en `ctx.storage`, separado por directorio,
   fuera del checkout. En otro chat del mismo directorio pide «lista los
   contratos pendientes» y «reanuda el contrato ID». Reanudar transfiere la
-  titularidad al nuevo chat. Los hijos solo pueden informar o bloquear su
+  titularidad al nuevo chat. Arch puede ampliar un contrato activo con `add(tasks)`
+  hasta 24 tareas en total, conservando identificadores y evidencias.
+  Los hijos solo pueden informar o bloquear su
   tarea. El padre debe comprobar la evidencia antes de verificar; el plugin
   exige evidencia, no valida su veracidad. El pie de la TUI muestra el avance.
 
@@ -171,9 +191,9 @@ OpenCode V2.5 ejecuta los subagentes en segundo plano y entrega su resultado
 a la sesión principal.
 
 El panel usa etiquetas en inglés y muestra tarea, agente/modelo, estado y tiempo
-de sesión. Prioriza los subagentes en ejecución, seguidos de los que esperan
-permiso o respuesta; distingue terminados, interrumpidos y errores. Muestra hasta cinco
-filas y se oculta cuando la sesión no tiene subagentes. El tiempo va desde la
+de sesión. Muestra primero los `Running` y después el resto, en ambos casos
+por orden de inicio. Empieza con cinco filas y cada clic en `+N more` muestra
+hasta cinco más. Se oculta cuando la sesión no tiene subagentes. El tiempo va desde la
 creación hasta el último reposo, o hasta ahora si sigue activo; no es tiempo
 facturado del modelo.
 

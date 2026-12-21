@@ -6,7 +6,7 @@ const exhausted = error => error?.status === 402 ||
   /insufficient[_ ]quota|quota exceeded|usage limit|credit balance|out of credits/i.test(error?.message ?? "");
 const unavailable = error => exhausted(error) || [401, 403, 404, 429, 500, 502, 503, 504].includes(error?.status) ||
   /rate limit|model not found|overloaded/i.test(error?.message ?? "");
-const trackedRole = agent => agent === "Arch" || Object.hasOwn(routes, agent);
+const trackedRole = agent => agent === "arch" || Object.hasOwn(routes, agent);
 
 export async function setup(ctx, quota, status) {
   const record = ctx.options?.telemetry === true ? recorder() : null;
@@ -37,12 +37,12 @@ export async function setup(ctx, quota, status) {
   await ctx.tool.hook("execute.before", async event => {
     const child = children.get(event.sessionID);
     if (child) child.startedWork = true;
-    if (event.tool !== "subagent" || event.agent !== "Arch") return;
+    if (event.tool !== "subagent" || event.agent !== "arch") return;
     const { input, sessionID } = event;
     if (!Object.hasOwn(routes, input.agent)) throw new Error("Unsupported Architect role.");
     if (children.has(input.sessionID)) throw new Error("Wait for this assignment to finish.");
     const busy = [...children.values(), ...pending.values()].filter(job => job.parent === sessionID);
-    if (busy.length >= 2 || (input.agent === "scout" && busy.some(job => job.role === "scout"))) {
+    if (busy.length >= 3 || (input.agent === "scout" && busy.some(job => job.role === "scout"))) {
       throw new Error("Wait for the current Architect jobs to finish.");
     }
     const job = { parent: sessionID, role: input.agent, pinned: !!input.model, tried: [] };
@@ -57,9 +57,10 @@ export async function setup(ctx, quota, status) {
         input.prompt = `Assigned work_contract task ${job.task}. Report or block this task with evidence.\n${input.prompt}`;
       }
       if (input.agent === "advisor") {
-        const target = input.description.match(/\breview (T\d+)\b/i)?.[1];
-        job.author = target ? workItem?.tasks.find(t => t.id === target)?.author :
-          workItem?.lastAuthor ?? await ctx.storage.get(`author:${sessionID}`);
+        const target = input.description.match(/\breview (T\d+|Arch)\b/i)?.[1].toUpperCase();
+        if (target) job.author = workItem?.tasks.find(t => t.id === target)?.author;
+        else job.author = job.contract ? workItem.lastAuthor : await ctx.storage.get(`author:${sessionID}`);
+        job.author ??= (await ctx.session.get({ sessionID })).model?.providerID;
       }
       input.model ||= (await route(input.agent, [], job.author)).ref;
       job.name = input.model.split("#")[0];
@@ -83,7 +84,7 @@ export async function setup(ctx, quota, status) {
     if (!job) {
       if (!exhausted(error) || !["openai", "claude-agent"].includes(model.providerID)) return;
       const session = await ctx.session.get({ sessionID });
-      if (session.agent !== "Arch") return;
+      if (session.agent !== "arch") return;
       cooldown.set(model.providerID, Date.now() + (error.retryAfterMs || 60000));
       try {
         const next = await route("worker");

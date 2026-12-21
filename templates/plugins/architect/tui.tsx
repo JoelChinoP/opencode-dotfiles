@@ -9,7 +9,7 @@ function Progress(props) {
     const sessionID = props.sessionID;
     const session = ctx.data.session.get(sessionID);
     setLabel("");
-    if (session?.agent !== "Arch") return;
+    if (session?.agent !== "arch") return;
     const rpc = ctx.client.rpc(status);
     let stale = false;
     const stop = rpc.events.on("changed", ({ data }) => {
@@ -21,7 +21,7 @@ function Progress(props) {
       .then(value => { if (!stale) setLabel(value.label); }).catch(() => {});
     onCleanup(() => { stale = true; stop(); });
   });
-  return <Show when={label()}><text>{label()}</text></Show>;
+  return <Show when={label()}><text flexShrink={0} wrapMode="none">{label()}</text></Show>;
 }
 
 export default Plugin.define({

@@ -7,9 +7,9 @@
       "content_sha256": "3e3b455dacb6cb0990868783f4ea6d4b1a718424280ea0da0c26c47579ba692d",
       "runtime": {
         "type": "system",
-        "required_commands": ["python", "pandoc", "libreoffice", "pdfinfo", "pdftotext", "pdftoppm", "fc-match", "timeout"],
+        "required_commands": ["python", "pandoc", "pdfinfo", "pdftotext", "pdftoppm", "fc-match", "timeout"],
         "required_fonts": ["Noto Sans", "Noto Serif"],
-        "optional_commands": ["qpdf", "tesseract"]
+        "optional_commands": ["libreoffice", "qpdf", "tesseract"]
       },
       "autoinvoke": true
     },
@@ -23,7 +23,8 @@
         "version": "4.0.1",
         "license": "MIT",
         "integrity": "sha512-TeJISr8wouAuXw4C1F/mC33xbZs/FuEG6nH9FG1Zj+nuPcGMP5YRHl6X+j3HSUnS1f3at6k75ZZXPMZlA5Lj9A==",
-        "required_commands": ["slides-node", "libreoffice", "pdftoppm", "fc-match"],
+        "required_commands": ["slides-node", "pdftoppm", "fc-match"],
+        "optional_commands": ["libreoffice"],
         "required_fonts": ["Noto Sans"]
       },
       "autoinvoke": true
