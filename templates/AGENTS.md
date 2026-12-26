@@ -12,6 +12,12 @@
   usa un bloque `image-preview` con la ruta y el enlace debajo. Usa `read` solo si necesitas inspeccionar la imagen.
   Para varias imágenes juntas, usa un solo bloque con una ruta por línea.
 - Distingue consultas y planes de cambios solicitados. Preserva el trabajo previo.
+- Antes de `git push`, `git reset --hard` o cualquier borrado recursivo
+  forzado, pregunta en el chat por el comando, destino y consecuencias
+  concretos. Espera un sí explícito para esa operación, incluso con
+  `autoaccept`. Los subagentes deben devolver la solicitud al agente principal.
+  No uses scripts, alias ni herramientas alternativas para eludir esta regla
+  o para leer o modificar credenciales protegidas.
 - En Architect, delega solo según su política y verifica los informes recibidos.
 - Entiende el flujo y sus llamadores. Busca en fuentes, tests y manifiestos;
   acota por ruta y extensión, respeta `.gitignore`.

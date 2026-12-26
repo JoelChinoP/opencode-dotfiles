@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { setup } from "../templates/plugins/architect/server.js";
 import { choose, routes } from "../templates/plugins/architect/routing.js";
 
-const config = JSON.parse(readFileSync(new URL("../templates/opencode.jsonc", import.meta.url)));
+export const config = JSON.parse(execFileSync("python", [
+  "-I", fileURLToPath(new URL("./jsonc.py", import.meta.url)), "--template",
+]));
 const catalog = [];
 for (const [role, refs] of Object.entries(routes)) {
   assert.equal(config.agents[role].model, refs[0]);

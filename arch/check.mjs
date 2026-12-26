@@ -9,7 +9,7 @@ import engram from "../templates/plugins/engram/index.js";
 import { editorArgs } from "../templates/plugins/open-editor/editor.js";
 import { readPreview } from "../templates/plugins/image-preview/png.js";
 import { children, elapsed, state } from "../templates/plugins/subagent-statusline.v2/state.js";
-import "./check-architect.mjs";
+import { config } from "./check-architect.mjs";
 import "./check-cliphop.mjs";
 
 // La RPC de Desktop solo acepta miniaturas PNG del directorio de vistas previas.
@@ -213,7 +213,6 @@ for (const options of [{ match_mode: "all" }, { all_projects: true }, { scope: "
 }
 
 // Casos de política según el matching documentado V2; no simula su scanner shell.
-const config = JSON.parse(readFileSync(new URL("../templates/opencode.jsonc", import.meta.url)));
 const cli = JSON.parse(readFileSync(new URL("../templates/cli.json", import.meta.url)));
 assert.ok(config.plugins.includes("./plugins/ponytail-session"));
 assert.ok(!config.plugins.some((item) => (item.package ?? item).startsWith("@dietrichgebert/ponytail")));
@@ -231,7 +230,10 @@ for (const [action, resource, expected] of [
   ["shell", "git diff --no-ext-diff --no-textconv", "allow"],
   ["shell", "git diff --no-ext-diff --no-textconv --output=.env", "allow"],
   ["shell", "git log --output=archivo", "allow"], ["shell", "node script.js", "allow"],
-  ["shell", "git push origin main", "allow"], ["shell", "sudo", "deny"],
+  ["shell", "git push origin main", "ask"], ["shell", "git push", "ask"],
+  ["shell", "git reset --hard HEAD", "ask"], ["shell", "git reset --hard", "ask"],
+  ["shell", "rm -rf example", "ask"], ["shell", "rm -fr example", "ask"],
+  ["shell", "sudo", "deny"],
   ["shell", "sudo pacman -S paquete", "deny"], ["subagent", "general", "allow"],
   ["skill", "unknown-skill", "deny"], ["skill", "context7-mcp", "deny"],
   ["skill", "opencode", "allow"], ["skill", "report", "allow"],
@@ -244,6 +246,12 @@ for (const [action, resource, expected] of [
   ["read", "/workspace/project/.venv/lib/pkg.py", "ask"], ["read", "src/main.ts", "allow"],
   ["read", "build/output.js", "ask"], ["read", "src/rebuild/main.ts", "allow"],
   ["read", "~/.ssh/id_ed25519", "deny"], ["edit", "~/.ssh/config", "deny"],
+  ...[".env", "app/.env", "app/.env.local", "cert.pem", "app/private.key",
+    "~/.aws/credentials", "~/.git-credentials", "~/.docker/config.json",
+    "~/.local/share/opencode/auth.json", "server/.env.production", "~/.npmrc", "~/.netrc",
+    "~/.config/gh/hosts.yml", "~/.gnupg/private-keys-v1.d/sample"].flatMap(path =>
+      ["read", "edit"].map(action => [action, path, "deny"])),
+  ["read", "app/.env.example", "allow"], ["edit", "docs/example.md", "allow"],
   ["engram_mem_save", "*", "allow"], ["engram_mem_save_prompt", "*", "deny"],
   ["engram_mem_capture_passive", "*", "deny"],
 ]) assert.equal(permission(action, resource), expected, `${action}: ${resource}`);

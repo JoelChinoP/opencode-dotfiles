@@ -27,13 +27,24 @@ if ((${#missing[@]})); then
 fi
 [[ $(opencode --version) == 'opencode v2.'* ]] || { echo 'Se requiere OpenCode V2.' >&2; exit 1; }
 if [[ $browse_mode == auto && -t 0 ]]; then
-  while read -r -p '¿Instalar y configurar Browse? [s/n/Enter: conservar el estado actual] ' answer; do
+  while read -r -p '¿Quieres configurar Browse (ya instalado)? [s/n/Enter: conservar el estado actual] ' answer; do
     case "${answer,,}" in
       s|si|sí|y|yes) browse_mode=yes; break ;;
       n|no) browse_mode=no; break ;;
       '') break ;;
     esac
   done
+fi
+# Browse nunca se descarga aquí: fallar antes de tocar runtimes o el perfil.
+browse=""
+if [[ $browse_mode == yes ]]; then
+  browse="${XDG_BIN_HOME:-$HOME/.local/bin}/browse"
+  if [[ -n ${OPENCODE_BROWSER_HOME:-} ]]; then browse="$OPENCODE_BROWSER_HOME/bin/browse"; fi
+  [[ $browse == /* ]] || browse="$HOME/.local/bin/browse"
+  if [[ ! -f $browse || ! -x $browse ]]; then
+    printf 'Browse no está instalado en %s. Este instalador no lo descarga ni lo ejecuta: instala Browse con su instalador oficial y repite, o usa --without-browse.\n' "$browse" >&2
+    exit 1
+  fi
 fi
 if [[ -t 0 ]]; then
   echo 'LibreOffice: 1) Normal  2) Solo CLI (ocultar del lanzador y de Abrir con)  3) Omitir'
@@ -193,40 +204,41 @@ cp -R "$root/templates/plugins" "$root/templates/skills" "$stage/"
 npm ci --prefix "$stage/plugins/ponytail-session" --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error
 # La conexión al servicio pertenece al runtime, no al perfil de agentes.
 if [[ -f $config_dir/service.json ]]; then cp "$config_dir/service.json" "$stage/"; fi
-browse=""
-if [[ $browse_mode == yes ]]; then
-  browse="${XDG_BIN_HOME:-$HOME/.local/bin}/browse"
-  if [[ -n ${OPENCODE_BROWSER_HOME:-} ]]; then browse="$OPENCODE_BROWSER_HOME/bin/browse"; fi
-  [[ $browse == /* ]] || browse="$HOME/.local/bin/browse"
-  if [[ ! -x $browse ]]; then
-    curl -fsSL https://opencode.ai/browse/install -o "$work/install-browse"
-    bash "$work/install-browse" --no-setup
-    [[ -x $browse ]] || { echo "No se encontró Browse en $browse" >&2; exit 1; }
-  fi
-fi
-python -I - "$stage" "$engram" "$config_dir" "$service_port" "$browse" "$browse_mode" <<'PY'
+python -I - "$stage" "$engram" "$config_dir" "$service_port" "$browse" "$browse_mode" "$root/arch" <<'PY'
 import json, os, pathlib, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[7])
+import jsonc
 root = pathlib.Path(sys.argv[1])
 path = root / "opencode.jsonc"
-config = json.loads(path.read_text())
+config = jsonc.loads(path.read_text())
 config["mcp"]["servers"]["engram"]["command"][0] = sys.argv[2]
 config["skills"] = [str(pathlib.Path(sys.argv[3]) / "skills")]
 previous = pathlib.Path(sys.argv[3]) / "opencode.jsonc"
-if sys.argv[6] == "auto" and previous.is_file():
+browse, mode = sys.argv[5], sys.argv[6]
+if mode != "no" and previous.is_file():
     try:
-        server = json.loads(previous.read_text()).get("mcp", {}).get("servers", {}).get("browse")
+        server = jsonc.loads(previous.read_text()).get("mcp", {}).get("servers", {}).get("browse")
     except (ValueError, AttributeError):
-        print("Perfil anterior no legible como JSON; usa --with-browse para incluir Browse.", file=sys.stderr)
-    else:
-        if isinstance(server, dict) and server.get("type") == "local":
-            command = server.get("command")
-            if isinstance(command, list) and command[1:] == ["mcp"] and isinstance(command[0], str):
-                binary = pathlib.Path(command[0])
-                if binary.is_absolute() and binary.name == "browse" and binary.is_file() and os.access(binary, os.X_OK):
-                    config["mcp"]["servers"]["browse"] = server
-if sys.argv[5]:
+        if mode == "auto":
+            raise SystemExit("Perfil anterior no legible como JSONC: no se puede conservar Browse. "
+                             "Repite con --with-browse o --without-browse.")
+        server = None
+    command = server.get("command") if isinstance(server, dict) and server.get("type") == "local" else None
+    usable = False
+    if isinstance(command, list) and command[1:] == ["mcp"] and isinstance(command[0], str):
+        binary = pathlib.Path(command[0])
+        usable = binary.is_absolute() and binary.name == "browse" and binary.is_file() and os.access(binary, os.X_OK)
+    # Un registro válido se conserva tal cual, incluido su runtime; --with-browse no lo reescribe.
+    if usable and browse in ("", command[0]):
+        config["mcp"]["servers"]["browse"] = server
+        browse = ""
+    elif server is not None and mode == "auto":
+        print("Browse estaba configurado pero su registro no es válido o su binario no está disponible; "
+              "se omite. Instala Browse y repite con --with-browse.", file=sys.stderr)
+if browse:
     config["mcp"]["servers"]["browse"] = {
-        "type": "local", "command": [sys.argv[5], "mcp"], "cwd": str(pathlib.Path.home()),
+        "type": "local", "command": [browse, "mcp"], "cwd": str(pathlib.Path.home()),
         "pool": True, "environment": {"OPENCODE_BROWSER_RUNTIME": "auto-update"},
     }
 path.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n")
@@ -249,6 +261,20 @@ if path.exists():
 PY
 bash "$root/arch/verify.sh" --config-dir "$stage"
 node "$root/arch/check.mjs"
+
+# La plantilla se valida con prompt. Conservar solo la preferencia explícita
+# de una instalación anterior, sin importar plugins ni otros ajustes de CLI.
+if [[ -f $config_dir/cli.json ]]; then
+  python -I - "$config_dir/cli.json" "$stage/cli.json" <<'PY'
+import json, pathlib, sys
+old, new = map(pathlib.Path, sys.argv[1:])
+if json.loads(old.read_text()).get("session", {}).get("permissions") == "autoaccept":
+    cli = json.loads(new.read_text())
+    cli["session"]["permissions"] = "autoaccept"
+    new.write_text(json.dumps(cli, ensure_ascii=False, indent=2) + "\n")
+    print("Se conserva session.permissions=autoaccept del perfil anterior.", file=sys.stderr)
+PY
+fi
 
 # Respaldo SQLite coherente incluso si la base usa WAL; no copiar solo engram.db.
 backup="$(mktemp -d "$install_dir/backups/install.XXXXXXXX")"

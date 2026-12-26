@@ -297,10 +297,15 @@ el uso normal de la TUI por SSH.
 
 ### Permisos por proyecto
 
-El perfil global usa `session.permissions: prompt` en `cli.json`. `Ctrl+P` permite
+La plantilla usa `session.permissions: prompt` en `cli.json`. Al reinstalar
+se conserva `autoaccept` si ya estaba activo en ese archivo. `Ctrl+P` permite
 cambiar el modo de la TUI, pero ese ajuste es global, no por proyecto, y solo
 responde las solicitudes de la sesión que la TUI tiene abierta. Las reglas
-globales no piden autorización para shell ni subagentes; `sudo` sigue denegado.
+globales solicitan permiso para formas directas de `git push`, `git reset --hard`
+y `rm -rf`/`rm -fr`; `sudo` sigue denegado. Con `autoaccept` la CLI acepta
+esas solicitudes automáticamente: la confirmación en el chat indicada en
+`AGENTS.md` es una instrucción al agente, no una barrera técnica. Los bloqueos
+de lectura y edición de credenciales no aíslan comandos de shell.
 Un proyecto puede volver a pedirla con reglas propias en su `opencode.jsonc`: se
 añaden después de las globales y gana la última regla que coincide.
 
@@ -321,16 +326,26 @@ No cambia niveles seleccionados explícitamente en otros chats.
 
 ### Browse opcional
 
-En una terminal, `bash arch/install.sh` pregunta si quieres instalar y configurar
+En una terminal, `bash arch/install.sh` pregunta si quieres configurar
 Browse. **Sí** (`--with-browse`) activa el MCP y ofrece la vinculación si falta.
 **No** (`--without-browse`) omite el MCP incluso si estaba configurado, sin borrar
 el binario ni la extensión. **Enter** o una ejecución sin terminal conserva el
 registro local anterior si su binario sigue disponible; en una instalación nueva
 omite Browse. Las dos opciones evitan la pregunta.
 
-`--with-browse` reutiliza el binario de Browse en la ruta
-del instalador oficial o lo descarga del canal estable. Registra el MCP local
-en el perfil de OpenCode antes de validarlo. Se puede combinar con `--no-start`.
+El instalador **no descarga ni ejecuta** el instalador de Browse. `--with-browse`
+requiere el binario ya instalado en `$OPENCODE_BROWSER_HOME/bin/browse` o, si esa
+variable no existe, en `${XDG_BIN_HOME:-~/.local/bin}/browse`; si falta, termina
+con un error antes de tocar runtimes o el perfil. Instala Browse con su
+instalador oficial y repite. Se puede combinar con `--no-start`.
+
+Un registro anterior válido se conserva tal cual, incluido su `environment`
+(`--with-browse` solo lo reescribe si cambia la ruta del binario). El perfil
+anterior se lee como JSONC, con comentarios y comas finales; `verify.sh` acepta
+el mismo formato. Si no se puede leer, la ejecución sin opción se detiene y pide
+elegir `--with-browse` o `--without-browse` en lugar de perder Browse en
+silencio. Si el registro existe pero su binario ya no está, se omite con un aviso.
+
 Para vincular un navegador por primera vez, ejecuta `browse extension`, instala
 la extensión en el perfil elegido y sigue las instrucciones de `browse pair`.
 

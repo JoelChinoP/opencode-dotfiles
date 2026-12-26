@@ -7,9 +7,11 @@ import pty
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 root = Path(__file__).resolve().parent.parent
+subprocess.run([sys.executable, "-I", root / "arch/jsonc.py"], check=True, capture_output=True)
 
 with tempfile.TemporaryDirectory(prefix="opencode-install-") as temporary:
     for shell in ("bash", "zsh"):
@@ -36,22 +38,19 @@ with tempfile.TemporaryDirectory(prefix="opencode-install-") as temporary:
         env.pop("OPENCODE_BROWSER_HOME", None)
         env["XDG_BIN_HOME"] = str(binaries)
         curl = binaries / "curl"
-        curl.write_text('''#!/usr/bin/env bash
-[[ $* == "-fsSL https://opencode.ai/browse/install -o "* ]] || exit 1
-cat > "$4" <<'INSTALL'
-[[ $1 == --no-setup && ! -e $XDG_BIN_HOME/browse ]] || exit 1
-cat > "$XDG_BIN_HOME/browse" <<'BROWSE'
-#!/bin/bash
+        # El instalador no debe descargar nada: cualquier llamada a curl queda registrada y falla.
+        curl.write_text('#!/bin/sh\necho "$*" >> "$HOME/curl-calls"\nexit 1\n')
+        curl.chmod(0o755)
+        browse = binaries / "browse"
+        if shell == "zsh":
+            browse.write_text('''#!/bin/bash
 case "$*" in
   "status --json") echo '{"pairingState":"unpaired"}' ;;
   extension|pair) echo "$1" >> "$HOME/browse-calls" ;;
   *) exit 1 ;;
 esac
-BROWSE
-chmod +x "$XDG_BIN_HOME/browse"
-INSTALL
 ''')
-        curl.chmod(0o755)
+            browse.chmod(0o755)
         opencode = binaries / "opencode"
         opencode.write_text('''#!/usr/bin/env python3
 import sys
@@ -243,7 +242,11 @@ with (Path.home() / "npm-calls").open("a") as stream:
             else:
                 assert "browse" not in config["mcp"]["servers"] and not (binaries / "browse").exists()
             assert config["mcp"]["servers"]["engram"]["command"] == [str(engram), "mcp", "--tools=agent"]
-            assert config["plugins"] == json.loads((root / "templates/opencode.jsonc").read_text())["plugins"]
+            template = subprocess.check_output([sys.executable, "-I", root / "arch/jsonc.py", "--template"])
+            assert config["plugins"] == json.loads(template)["plugins"]
+            # Perfil editado a mano como JSONC: la reinstalación conserva Browse y verify.sh lo acepta.
+            (config_dir / "opencode.jsonc").write_text(
+                "// editado a mano\n" + json.dumps(config, indent=2)[:-2] + ", /* coma final */\n}\n")
             assert {p.name: p.read_bytes() for p in (config_dir / "plugins/account-quota").iterdir()} == {
                 p.name: p.read_bytes() for p in (root / "templates/plugins/account-quota").iterdir()}
             if shell == "zsh":
@@ -313,6 +316,23 @@ with (Path.home() / "npm-calls").open("a") as stream:
         assert snapshot == {str(p.relative_to(config_dir)): p.read_bytes() for p in config_dir.rglob("*") if p.is_file()}
         assert target.read_text() == before
 
+        # --with-browse sin Browse instalado: fallo claro, sin descarga ni cambios.
+        if shell == "bash":
+            backups = set((install_dir / "backups").iterdir())
+            result = subprocess.run([*command, "--with-browse"], stdin=subprocess.DEVNULL,
+                                    env=env, cwd=home, capture_output=True, text=True)
+            assert result.returncode != 0 and "Browse no está instalado" in result.stderr, result.stderr
+            assert not browse.exists() and backups == set((install_dir / "backups").iterdir())
+            assert snapshot == {str(p.relative_to(config_dir)): p.read_bytes() for p in config_dir.rglob("*") if p.is_file()}
+        else:
+            # Un perfil anterior ilegible no pierde Browse en silencio.
+            jsonc_profile = (config_dir / "opencode.jsonc").read_bytes()
+            (config_dir / "opencode.jsonc").write_text("{ /* sin cerrar")
+            result = subprocess.run(command, stdin=subprocess.DEVNULL, env=env, cwd=home, capture_output=True, text=True)
+            assert result.returncode != 0 and "no se puede conservar Browse" in result.stderr, result.stderr
+            assert (config_dir / "opencode.jsonc").read_text() == "{ /* sin cerrar"
+            (config_dir / "opencode.jsonc").write_bytes(jsonc_profile)
+
         # La configuración global Ponytail inválida falla antes del despliegue.
         ponytail_before = ponytail_config.read_text()
         backups = set((install_dir / "backups").iterdir())
@@ -343,9 +363,12 @@ with (Path.home() / "npm-calls").open("a") as stream:
             assert target.read_text() == before
 
         if shell == "zsh":
+            cli["session"]["permissions"] = "autoaccept"
+            cli_path.write_text(json.dumps(cli))
             result = subprocess.run([*command, "--without-browse"],
                                     env=env | {"OC_TEST_HERDR_VERSION": "0.8.2"}, cwd=home, check=True, capture_output=True, text=True)
             assert "Herdr omitido" in result.stderr
+            assert json.loads(cli_path.read_text())["session"]["permissions"] == "autoaccept"
             assert "browse" not in json.loads((config_dir / "opencode.jsonc").read_text())["mcp"]["servers"]
             assert (binaries / "browse").exists()
             assert not (config_dir / "herdr-opencode").exists()
@@ -355,5 +378,6 @@ with (Path.home() / "npm-calls").open("a") as stream:
             assert result.returncode != 0
             assert "falló la integración opcional de Herdr" in result.stderr
             subprocess.run(["bash", str(root / "arch/verify.sh")], env=env, cwd=home, check=True, capture_output=True, text=True)
+        assert not (home / "curl-calls").exists(), "El instalador no debe usar la red"
 
 print("OK: skills y Playwright fijados, oc/oc-last, respaldos, loopback, Ponytail lite, Account Quota, Herdr opcional, prevalidación y restauración.")

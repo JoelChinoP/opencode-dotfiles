@@ -16,10 +16,14 @@ for file in "$config_dir"/plugins/architect/*.js; do node --check "$file"; done
 for file in "$config_dir"/plugins/account-quota/*.js; do node --check "$file"; done
 # Con --live, diagnosticar también el servicio si el perfil instalado está desfasado.
 profile_status=0
-python -I - "$config_dir" "${1:-}" <<'PY' || profile_status=$?
+python -I - "$config_dir" "${1:-}" "$root/arch" <<'PY' || profile_status=$?
 import hashlib, json, os, pathlib, shutil, subprocess, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[3])
+import jsonc
 root = pathlib.Path(sys.argv[1])
-config = json.loads((root / "opencode.jsonc").read_text())
+# opencode.jsonc admite comentarios y comas finales.
+config = jsonc.loads((root / "opencode.jsonc").read_text())
 servers = config["mcp"]["servers"]
 assert set(servers) - {"browse"} == {"context7", "engram", "codegraph"}
 if "browse" in servers:
