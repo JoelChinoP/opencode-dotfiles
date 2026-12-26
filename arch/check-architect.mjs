@@ -183,6 +183,29 @@ for (const failover of [false, true]) {
   await call("archive");
   close();
 }
+for (const error of [
+  { type: "provider.quota", message: "You've hit your 5-hour limit · resets 5:30pm (America/Lima)" },
+  { type: "provider.internal", message: "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due" },
+]) {
+  const model = { providerID: "claude-agent", id: "opus" };
+  const dispose = await setup(ctx);
+  selected = undefined;
+  const main = { ...parent, error, model, decision: { retry: false } };
+  await hooks.retry(main);
+  assert.deepEqual(main.decision, { retry: true, delay: 0 });
+  assert.equal(selected.id, "gpt-6.2-sol");
+  dispose();
+  const close = await setup(ctx);
+  selected = undefined;
+  await hooks["execute.before"]({ ...parent, id: "q", tool: "subagent", input: { agent: "worker", description: "Implement", prompt: "Code" } });
+  hooks["execute.after"]({ id: "q", result: { metadata: { sessionID: "child" } } });
+  await hooks["execute.before"]({ ...child, tool: "edit" });
+  const worker = { ...child, error, model, decision: { retry: false } };
+  await hooks.retry(worker);
+  assert.deepEqual(worker.decision, { retry: true, delay: 0 });
+  assert.equal(selected.id, "gpt-6.2-sol");
+  close();
+}
 await setup(ctx);
 const exhausted = { ...parent, error: { status: 402 }, model: first };
 await hooks.retry(exhausted);

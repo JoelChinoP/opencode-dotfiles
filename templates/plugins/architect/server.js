@@ -2,8 +2,9 @@ import { choose, routes } from "./routing.js";
 import { contracts, progress } from "./work.js";
 import { recorder } from "./telemetry.js";
 
-const exhausted = error => error?.status === 402 ||
-  /insufficient[_ ]quota|quota exceeded|usage limit|credit balance|out of credits/i.test(error?.message ?? "");
+// Claude reports lapsed subscriptions as provider.internal without a status.
+const exhausted = error => error?.type === "provider.quota" || error?.status === 402 ||
+  /insufficient[_ ]quota|quota exceeded|usage limit|credit balance|out of credits|can't use your Claude subscription/i.test(error?.message ?? "");
 const unavailable = error => exhausted(error) || [401, 403, 404, 429, 500, 502, 503, 504].includes(error?.status) ||
   /rate limit|model not found|overloaded/i.test(error?.message ?? "");
 const trackedRole = agent => agent === "arch" || Object.hasOwn(routes, agent);
@@ -100,13 +101,14 @@ export async function setup(ctx, quota, status) {
     if (failed !== job.name) return;
     event.decision = { retry: false };
     cooldown.set(exhausted(error) ? model.providerID : failed, Date.now() + (error.retryAfterMs || 60000));
-    // Never replay a mission after a tool may have changed files or reported evidence.
-    if (job.startedWork || job.tried.includes(failed)) return;
+    // After tools have run, only exhausted quota may switch: the same session continues with its history.
+    const settled = () => job.startedWork && !exhausted(error);
+    if (settled() || job.tried.includes(failed)) return;
     job.tried.push(failed);
     if (job.tried.length >= routes[job.role].length) return;
     try {
       const next = await route(job.role, job.tried, job.author);
-      if (children.get(sessionID) !== job || job.startedWork) return;
+      if (children.get(sessionID) !== job || settled()) return;
       await ctx.session.switchModel({ sessionID, model: next.model });
       job.name = next.ref.split("#")[0];
       event.decision = { retry: true, delay: 0 };
@@ -142,7 +144,7 @@ export async function setup(ctx, quota, status) {
         steps.delete(assistantMessageID);
         if (step && tracked.has(sessionID)) void record(sessionID, step, data.tokens).catch(() => {});
       } else {
-        if (job && unavailable(data.error)) cooldown.set(job.name, Date.now() + (data.error.retryAfterMs || 60000));
+        if (job && unavailable(data.error)) cooldown.set(exhausted(data.error) ? job.name.split("/")[0] : job.name, Date.now() + (data.error.retryAfterMs || 60000));
         children.delete(sessionID);
         tracked.delete(sessionID);
         for (const [key, step] of steps) if (step.sessionID === sessionID) steps.delete(key);

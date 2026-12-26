@@ -155,8 +155,9 @@ Pide un plan para investigar sin editar, o pide implementar para ejecutar.
   Si solo queda un proveedor, asume los tres roles.
   Los modelos explícitos se respetan. Ante errores de proveedor como 429 o 503,
   el plugin cambia automáticamente de modelo y reintenta el paso en la **misma**
-  sesión hija. No repite rutas, no reenvía la misión ni vuelve a ejecutar trabajo
-  después de usar herramientas. Al agotar las rutas, el padre recibe el fallo.
+  sesión hija. No repite rutas ni reenvía la misión. Si la hija ya usó herramientas,
+  solo cambia por cuota o suscripción agotada y continúa con su historial; ante
+  otros errores se detiene. Al agotar las rutas, el padre recibe el fallo.
 - El plugin lee el snapshot local de Account Quota al elegir ruta, sin activar
   cuentas ni consultar servicios de consumo. Refresca en `/quota` con `r` o `a`.
   Evalúa el mínimo restante de 5 h y semana; por debajo de 30 % y 15 % baja
