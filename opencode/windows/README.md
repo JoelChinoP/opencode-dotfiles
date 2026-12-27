@@ -1,6 +1,6 @@
 # Windows
 
-Con OpenCode V2 instalado, desde la raíz de este repositorio en PowerShell:
+Con OpenCode V2 instalado, desde `opencode/` en PowerShell (`cd opencode` desde la raíz):
 
 ```powershell
 $configDir = Join-Path $HOME ".config/opencode"

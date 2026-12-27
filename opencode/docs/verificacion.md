@@ -154,7 +154,7 @@ Verificación realizada:
 - `TMPDIR=/tmp/opencode python -I arch/check-install.py`: correcto en Bash/Zsh,
   con Herdr ausente, compatible, antiguo y fallido mediante dobles. La cadena
   inválida `turn_tokens: "true"` se rechaza antes de reemplazar el perfil.
-- `bash /ruta/al/repositorio/arch/verify.sh --live` desde `/tmp/opencode`: correcto;
+- `bash /ruta/al/repositorio/opencode/arch/verify.sh --live` desde `/tmp/opencode`: correcto;
   Engram/Ponytail activos, Context7/Engram conectados, CodeGraph desactivado y las
   cuatro skills administradas presentes con hashes válidos.
 - Comparación semántica del perfil instalado con las plantillas: coincide tras

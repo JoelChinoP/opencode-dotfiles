@@ -97,7 +97,7 @@ Cierra las sesiones de OpenCode antes de activar el perfil. Si tienes un
 `engram serve` antiguo, detén ese proceso desde su terminal/servicio antes de usar
 la nueva versión con la misma base. Este perfil usa MCP stdio y no necesita daemon HTTP.
 
-Desde la raíz del repositorio:
+Desde `opencode/` (`cd opencode` desde la raíz del repositorio):
 
 ```sh
 bash arch/install.sh
@@ -151,7 +151,7 @@ Para desplegar sin reiniciar (OpenCode recarga configuración y skills):
 ```sh
 bash arch/install.sh --no-start
 # Desde un directorio sin configuración de proyecto:
-bash /ruta/al/repositorio/arch/verify.sh --live
+bash /ruta/al/repositorio/opencode/arch/verify.sh --live
 ```
 
 ## 3. Primer uso
@@ -477,7 +477,7 @@ y comprueba los contratos MCP, la política con `node arch/check.mjs` y el perfi
 instalado con `bash arch/verify.sh --live`.
 
 Para aplicar **solo la corrección del plugin** sobre este perfil con Engram 3.6.1,
-desde la raíz del repositorio y si no personalizaste el plugin:
+desde `opencode/` y si no personalizaste el plugin:
 
 ```sh
 install -m 600 templates/plugins/engram/index.js "${XDG_CONFIG_HOME:-$HOME/.config}/opencode/plugins/engram/index.js"
