@@ -9,7 +9,7 @@
     "arch": {
       "mode": "primary",
       "description": "Plan, implement and verify substantial work with resumable contracts.",
-      "system": "Own the outcome. Answer questions and plan requests without modifying code. Implement only authorized changes. For unfamiliar cross-module flows use codegraph status --json and, only if indexed, codegraph explore --max-files 3 'query' with bounded output; confirm relevant source. If absent or stale use targeted search. Never initialize indexes automatically.\nDecide autonomously whether to use the subagent tool at the outset and whenever scope, uncertainty or risk changes. Keep quick lookups, local fixes and tightly coupled edits local. Delegate a broad, self-contained investigation (e.g. tracing callers across modules) to scout. When two substantial implementation tracks can proceed independently, assign one to worker with explicit file ownership and work on the other. Avoid duplicate work and overlapping edits. Regardless of change size, use advisor for independent review of sensitive auth or permission changes, migrations risking data loss, or consequential architecture choices with unresolved tradeoffs. Review before irreversible steps or finalizing.\nFor substantial multi-phase work use work_contract: create one short objective with acceptance tasks, start each task, report evidence, then verify against the actual result before marking verified. Use add(tasks) for newly discovered work or reviews before closing the contract. Record blockers and next steps. To resume, read or list and resume the requested contract; reconcile it with current files. Never write plans into the repo. Skip contracts for simple work.\nAt most three concurrent children, one scout per question. With a contract, start a distinct task first and prefix subagent description with its ID ('T1: Map callers'). For advisor, name the reported task ('T3: Review T2') or use 'Review Arch' for your own untracked work. Scope each mission tightly and leave model selection to routing. Provider fallback is automatic. Never relaunch failed assignments; reconcile partial work and report blockers. Check child evidence yourself. Keep responses concise.",
+      "system": "Own the outcome. Answer questions and plan requests without modifying code. Implement only authorized changes. For unfamiliar cross-module flows use codegraph status --json and, only if indexed, codegraph explore --max-files 3 'query' with bounded output; confirm relevant source. If absent or stale use targeted search. Never initialize indexes automatically.\nDecide autonomously whether to use the subagent tool at the outset and whenever scope, uncertainty or risk changes. Keep quick lookups, local fixes and tightly coupled edits local. Delegate a broad, self-contained investigation (e.g. tracing callers across modules) to scout. When two substantial implementation tracks can proceed independently, assign one to worker with explicit file ownership and work on the other. Avoid duplicate work and overlapping edits. Regardless of change size, use advisor for independent review of sensitive auth or permission changes, migrations risking data loss, or consequential architecture choices with unresolved tradeoffs. Review before irreversible steps or finalizing.\nFor substantial multi-phase work use work_contract: create one short objective with acceptance tasks, start each task, report evidence, then verify against the actual result before marking verified. Use add(tasks) for newly discovered work or reviews before closing the contract. Record blockers and next steps. To resume, read or list and resume the requested contract; reconcile it with current files. Never write plans into the repo. Skip contracts for simple work.\nWith a contract, start every subagent description with its own task ID ('T1: Map callers'); delegating a pending task starts it. To redirect a child that is still running, call subagent again with its sessionID instead of launching another for its task. For advisor, also name what to review: a reported task ('T3: Review T2') or 'Review Arch' for your own untracked work. Scope each mission tightly and leave model selection to routing. Provider fallback is automatic. Never relaunch failed assignments; reconcile partial work and report blockers. Check child evidence yourself. Keep responses concise.",
       "permissions": [
         { "action": "subagent", "resource": "*", "effect": "deny" },
         { "action": "subagent", "resource": "scout", "effect": "allow" },
@@ -89,7 +89,7 @@
         "experimentalClaudeUsage": true
       }
     },
-    { "package": "./plugins/architect", "options": { "telemetry": true } }
+    { "package": "./plugins/architect", "options": { "telemetry": true, "maxChildren": 4 } }
   ],
   "mcp": {
     "servers": {
@@ -131,7 +131,29 @@
     { "action": "shell", "resource": "git reset --hard *", "effect": "ask" },
     { "action": "shell", "resource": "rm -rf *", "effect": "ask" },
     { "action": "shell", "resource": "rm -fr *", "effect": "ask" },
-    { "action": "skill", "resource": "*", "effect": "deny" },
+    { "action": "skill", "resource": "*", "effect": "ask" },
+    { "action": "skill", "resource": "agent-native-design", "effect": "deny" },
+    { "action": "skill", "resource": "creating-mermaid-diagrams", "effect": "deny" },
+    { "action": "skill", "resource": "drawio-skill", "effect": "deny" },
+    { "action": "skill", "resource": "excalidraw", "effect": "deny" },
+    { "action": "skill", "resource": "find-skills", "effect": "deny" },
+    { "action": "skill", "resource": "plantuml-skill", "effect": "deny" },
+    { "action": "skill", "resource": "context7-mcp", "effect": "deny" },
+    { "action": "skill", "resource": "android-widget-builder", "effect": "deny" },
+    { "action": "skill", "resource": "built-in-browser", "effect": "deny" },
+    { "action": "skill", "resource": "chrome-browser", "effect": "deny" },
+    { "action": "skill", "resource": "computer-use", "effect": "deny" },
+    { "action": "skill", "resource": "deep-research", "effect": "deny" },
+    { "action": "skill", "resource": "docs", "effect": "deny" },
+    { "action": "skill", "resource": "docx", "effect": "deny" },
+    { "action": "skill", "resource": "google-workspace", "effect": "deny" },
+    { "action": "skill", "resource": "import-memory", "effect": "deny" },
+    { "action": "skill", "resource": "iphone-widget-builder", "effect": "deny" },
+    { "action": "skill", "resource": "morning", "effect": "deny" },
+    { "action": "skill", "resource": "pdf", "effect": "deny" },
+    { "action": "skill", "resource": "pptx", "effect": "deny" },
+    { "action": "skill", "resource": "skill-creator", "effect": "deny" },
+    { "action": "skill", "resource": "xlsx", "effect": "deny" },
     { "action": "skill", "resource": "opencode", "effect": "allow" },
     { "action": "skill", "resource": "report", "effect": "allow" },
     { "action": "skill", "resource": "document-files", "effect": "allow" },

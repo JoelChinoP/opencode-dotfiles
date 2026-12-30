@@ -288,9 +288,12 @@ el uso normal de la TUI por SSH.
   `playwright-cli` se anuncian cuando son
   pertinentes. `skill-governance` queda disponible para carga explícita, pero
   `opencode/autoinvoke: false` la omite del catálogo del modelo.
-- La política de skills deniega IDs no administrados y vuelve a permitir las
-  integradas `opencode`/`report`, las seis fijadas y las seis de Ponytail. Para una skill propia de un
-  proyecto hay que añadir una regla `skill` explícita en su configuración.
+- La política de skills pregunta (`ask`) antes de cargar IDs no listados, como los
+  de un proyecto, deniega por ID las copias globales conocidas y permite las
+  integradas `opencode`/`report`, las seis fijadas y las seis de Ponytail. Los
+  permisos no distinguen carpetas: un proyecto que reutilice un ID denegado, como
+  `pdf` o `docs`, debe permitirlo en su configuración. Con `autoaccept`, `ask` no
+  sirve de barrera.
 - `playwright-cli` usa perfiles en memoria por defecto. No adjuntes el navegador
   personal ni uses persistencia/estado de autenticación salvo necesidad expresa;
   cierra la sesión al terminar.
@@ -408,8 +411,8 @@ herdr plugin unlink opencode-dotfiles.file-links
 ```
 
 Las skills integradas `opencode` y `report` continúan permitidas. Las copias que
-existan en `~/.claude/skills` o `~/.agents/skills` siguen en disco, pero no se
-anuncian mientras su ID no tenga una regla de permiso explícita.
+existan en `~/.claude/skills` o `~/.agents/skills` siguen en disco. Las
+conocidas se deniegan por ID; una nueva se anuncia y pide permiso al cargarse.
 
 ## 4. Comprobar
 

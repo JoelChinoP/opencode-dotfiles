@@ -125,5 +125,5 @@ export function contracts(ctx, notify, children) {
       return { content: JSON.stringify(await result) };
     },
   };
-  return { current, tool };
+  return { current, tool, scope };
 }

@@ -54,7 +54,7 @@ for action, resource, effect in (
 expected_skills = {"document-files", "presentation-slides", "diagram-design", "frontend-design", "modern-web-guidance", "playwright-cli", "skill-governance"}
 for skill_id in (*expected_skills, "opencode", "report", "ponytail", "ponytail-review", "ponytail-audit", "ponytail-debt", "ponytail-gain", "ponytail-help"):
     assert {"action": "skill", "resource": skill_id, "effect": "allow"} in rules
-assert {"action": "skill", "resource": "*", "effect": "deny"} in rules
+assert {"action": "skill", "resource": "*", "effect": "ask"} in rules
 assert "./plugins/engram" in config["plugins"]
 assert "./plugins/ponytail-session" in config["plugins"]
 assert not any(isinstance(p, str) and p.startswith("@dietrichgebert/ponytail") for p in config["plugins"])

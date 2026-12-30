@@ -47,16 +47,28 @@ assert.throws(() => scout(now, []), /No available/);
 assert.equal(scout(now + 151000, catalog.filter(m => m.id !== "gpt-6-luna")), sonnet);
 
 const hooks = {};
-const storage = new Map();
-storage.scan = ({ prefix }) => ({ entries: [...storage].filter(([key]) => key.startsWith(prefix)).map(([, value]) => ({ value })) });
+const stored = new Map();
+// Like ctx.storage, every value is a copy: a later mutation persists only through set.
+const storage = {
+  get: async key => structuredClone(stored.get(key)),
+  set: async (key, value) => { stored.set(key, structuredClone(value)); },
+  remove: async key => { stored.delete(key); },
+  scan: async ({ prefix }) => ({ entries: structuredClone([...stored].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => ({ key, value }))) }),
+};
 const location = { directory: "/fixture" };
 const updates = [];
-let tool, selected;
+const live = new Set();
+let tool, selected, deliver;
+// Hands one event to the newest plugin instance and lets its handler finish.
+const emit = async event => { deliver(event); await new Promise(resolve => setImmediate(resolve)); };
 const hook = (name, fn) => { hooks[name] = fn; };
 const ctx = {
   storage, location, options: {},
   session: {
-    hook, get: async ({ sessionID }) => ({ location, agent: sessionID === "parent" ? "arch" : "scout", parentID: sessionID === "child" ? "parent" : undefined }),
+    hook, get: async ({ sessionID }) => ({
+      location, agent: sessionID === "parent" ? "arch" : "scout", parentID: sessionID === "child" ? "parent" : undefined,
+      time: live.has(sessionID) ? { busy: 2, idle: 1 } : { busy: 1, idle: 2 },
+    }),
     switchModel: async ({ model }) => { selected = model; },
   },
   tool: { hook, transform: fn => fn({ add: t => { tool = t; } }) },
@@ -65,7 +77,9 @@ const ctx = {
   }),
   model: { list: async () => ({ data: catalog }) },
   provider: { list: async () => ({ data: catalog.map(m => ({ id: m.providerID, activation: "enabled" })) }) },
-  event: { async *subscribe() {} },
+  event: { subscribe: () => ({ [Symbol.asyncIterator]: () => ({
+    next: () => new Promise(resolve => { deliver = value => resolve({ value }); }),
+  }) }) },
 };
 const parent = { sessionID: "parent", agent: "arch" };
 const child = { sessionID: "child", agent: "scout" };
@@ -219,4 +233,69 @@ const both = { ...exhausted, model: selected };
 await hooks.retry(both);
 assert.deepEqual(both.decision, { retry: false });
 await assert.rejects(before("none"), /No available/);
-console.log("OK: Arch — quotas, primary/worker cross-review, contract expansion, fallback, no replay, pinned model, concurrency, compaction, isolation and resume.");
+// The limit comes from the plugin option alone: Arch is told by the plugin, never by a number in the template.
+assert.doesNotMatch(config.agents.arch.system, /concurrent children/);
+const { maxChildren } = config.plugins.find(entry => entry.package === "./plugins/architect").options;
+assert.ok(maxChildren === undefined || (Number.isInteger(maxChildren) && maxChildren > 0), "maxChildren: positive integer");
+for (const [options, limit] of [[{}, 4], [{ maxChildren: 2 }, 2], [{ maxChildren: "6" }, 4]]) {
+  const dispose = await setup({ ...ctx, options });
+  const text = `At most ${limit} concurrent children, one scout per question.`;
+  for (const [providerID, instructions] of [["openai", "Rules"], ["claude-agent", `Rules\n\n${text}`]]) {
+    const event = { ...parent, model: { providerID }, system: [], options: { claudeCodeInstructions: "Rules" } };
+    await hooks.context(event);
+    assert.deepEqual([event.system, event.options.claudeCodeInstructions], [[{ type: "text", text }], instructions]);
+  }
+  const unaware = { ...child, system: [] };
+  await hooks.context(unaware);
+  assert.deepEqual(unaware.system, []);
+  const launch = id => hooks["execute.before"]({ ...parent, id, tool: "subagent", input: { agent: "worker", description: "Implement", prompt: "Code" } });
+  for (let slot = 0; slot < limit; slot++) await launch(`slot${slot}`);
+  await assert.rejects(launch("extra"), /Wait/);
+  dispose();
+}
+// Automatic start, follow-ups to a running child and assignments that survive a reload.
+{
+  const worker = { ...child, agent: "worker" };
+  const launch = async (id, extra) => {
+    const input = { agent: "worker", description: "T1: Implement", prompt: "Code", ...extra };
+    await hooks["execute.before"]({ ...parent, id, tool: "subagent", input });
+    return input;
+  };
+  let dispose = await setup(ctx);
+  await call("create", { objective: "Reload", tasks: ["Implement"] });
+  await assert.rejects(launch("untracked", { description: "Implement" }), /task ID/);
+  await launch("first");
+  assert.equal((await call("read")).tasks[0].state, "running");
+  hooks["execute.after"]({ id: "first", result: { output: { sessionID: "child" } } });
+  await assert.rejects(launch("again"), /already has a child/);
+  const followUp = await launch("more", { sessionID: "child" });
+  assert.deepEqual([followUp.model, followUp.prompt], [undefined, "Code"]);
+  await assert.rejects(hooks["execute.before"]({ ...parent, sessionID: "new", id: "foreign", tool: "subagent", input: followUp }), /follow-up/);
+  await hooks["execute.before"]({ ...worker, tool: "edit" });
+  dispose();
+  live.add("child");
+  dispose = await setup(ctx);
+  assert.equal((await launch("still", { sessionID: "child" })).model, undefined);
+  // The child used a tool before the reload, so only exhausted quota may still switch its model.
+  selected = undefined;
+  assert.deepEqual(await retry({ providerID: "claude-agent", id: "opus" }, 503), { retry: false });
+  assert.equal(selected, undefined);
+  assert.deepEqual(await retry({ providerID: "claude-agent", id: "opus" }, 402), { retry: true, delay: 0 });
+  dispose();
+  dispose = await setup(ctx);
+  await call("report", report, worker);
+  assert.equal((await call("read")).tasks[0].author, "openai");
+  await assert.rejects(launch("reported"), /task ID/);
+  // A stopping server resumes its sessions on the next start, so only a real end forgets the child.
+  await emit({ type: "session.execution.interrupted", data: { sessionID: "child", reason: "shutdown" } });
+  assert.equal((await launch("kept", { sessionID: "child" })).model, undefined);
+  await emit({ type: "session.execution.succeeded", data: { sessionID: "child" } });
+  await assert.rejects(call("block", report, worker), /assignment/);
+  dispose();
+  dispose = await setup(ctx);
+  await assert.rejects(call("block", report, worker), /assignment/);
+  await call("archive");
+  dispose();
+  live.delete("child");
+}
+console.log("OK: Arch — quotas, primary/worker cross-review, contract expansion, fallback, no replay, pinned model, concurrency limit, automatic start, follow-ups, reload, compaction, isolation and resume.");

@@ -111,8 +111,9 @@ VS Code estable para Linux (`Code/User/globalStorage/storage.json`).
   aceleración y navegación de páginas con `<leader>k` / `<leader>j`.
 - `gpt-image-2` queda declarado como modelo de imagen de OpenAI para
   `experimental.image_generate`; no compacta ni tiene límites de contexto.
-- Solo se anuncian las skills integradas permitidas, las administradas y las seis de Ponytail;
-  otras copias globales o de compatibilidad quedan ocultas hasta autorizarlas.
+- Las skills integradas permitidas, las administradas y las seis de Ponytail se cargan sin preguntar;
+  las demás, incluidas las de proyecto, se anuncian y piden permiso al cargarse (`ask`).
+  Las copias globales de compatibilidad conocidas se deniegan por ID.
 - Se prioriza código fuente; leer dependencias y artefactos requiere confirmación.
   La búsqueda se acota por instrucciones, no mediante `watcher.ignore`.
 - Engram: el agente busca antecedentes y guarda decisiones o soluciones duraderas
@@ -146,7 +147,11 @@ Pide un plan para investigar sin editar, o pide implementar para ejecutar.
   de una implementación a `worker` y revisiones de alto impacto a `advisor`,
   incluso en cambios pequeños de autenticación, permisos o migraciones con riesgo
   de pérdida de datos.
-- Hasta dos delegaciones simultáneas. `scout` investiga con Luna Low → Sonnet
+- Hasta cuatro delegaciones simultáneas por sesión y un solo `scout` a la vez.
+  El límite es la opción `maxChildren` de la entrada `./plugins/architect` en
+  `opencode.jsonc`; al guardarla se aplica sin reiniciar y el plugin se lo indica
+  a Arch en cada paso, así que no hay que tocar su prompt.
+- `scout` investiga con Luna Low → Sonnet
   Low. `worker` implementa con Opus (`claude-agent/opus`) → Sol 6.2, ambos
   con esfuerzo predeterminado. `advisor` usa Opus XHigh → Astra 6.3 predeterminado.
   A igual prioridad de cuota, Astra revisa a Opus y Opus revisa a Sol o Astra.
@@ -175,6 +180,15 @@ Pide un plan para investigar sin editar, o pide implementar para ejecutar.
   Los hijos solo pueden informar o bloquear su
   tarea. El padre debe comprobar la evidencia antes de verificar; el plugin
   exige evidencia, no valida su veracidad. El pie de la TUI muestra el avance.
+- Con un contrato, cada delegación empieza por el ID de su tarea (`T1: ...`).
+  Delegar una tarea pendiente la inicia; una tarea informada o bloqueada necesita
+  antes un `start` explícito, porque reiniciarla borra su evidencia.
+- Para corregir a un hijo que sigue trabajando, Arch vuelve a llamar a `subagent`
+  con su `sessionID`: el seguimiento se une a la ejecución en curso, no ocupa
+  otro hueco y conserva modelo y tarea. Una tarea con hijo activo no admite otro.
+- Las asignaciones de los hijos también se guardan en `ctx.storage`. Una recarga
+  de configuración o un reinicio del servicio no impiden que un hijo en curso
+  informe su tarea ni liberan su hueco antes de tiempo.
 
 ### Medición temporal
 
@@ -220,8 +234,9 @@ prioridad y duración.
   y export de `PONYTAIL_DEFAULT_MODE=lite`, más atajos en Bash/Zsh.
 - `arch/verify.sh`: comprobaciones locales; `--live` comprueba el servicio y MCPs.
 - `arch/check.mjs`: pruebas de los plugins, sin modelos ni red externa.
-- `python -I arch/check-architect-host.py`: prueba Architect con `/goal`, delegación y
-  recuperación 429 → 503 → éxito con OpenCode real y proveedores locales simulados.
+- `python -I arch/check-architect-host.py`: prueba Architect con `/goal`, contrato,
+  delegación de una tarea pendiente, recuperación 429 → 503 → éxito e informe del hijo
+  tras recargar, con OpenCode real y proveedores locales simulados.
 - `node arch/check-ponytail.mjs ~/.config/opencode/plugins/ponytail-session`:
   prueba aislamiento, recarga y compactación sin llamadas a modelos.
 - `arch/check-install.py`: instalación y atajos en HOME/XDG aislados, con binarios simulados.

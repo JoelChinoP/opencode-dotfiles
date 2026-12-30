@@ -29,20 +29,39 @@ class Fixture(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b'{"error":{"message":"fixture busy","type":"provider_error"}}')
             return
+        sent = json.dumps(req["messages"])
         delta = {"role": "assistant", "content": "fixture-result" if name == "third" else "OK"}
-        review = "reviewer for the session's goal" in json.dumps(req["messages"])
+        review = "reviewer for the session's goal" in sent
         if review:
             delta["content"] = json.dumps({"verdict": "done", "reason": "Scout returned fixture-result"})
         finish = "stop"
-        if name == "lead" and calls.count("lead") == 1:
-            assert "fixture-request" in json.dumps(req["messages"])
-            assert "work_contract" in [t["function"]["name"] for t in req["tools"]]
-            args = {"agent": "scout", "description": "Map callers", "prompt": "fixture-mission"}
-            delta = {"role": "assistant", "tool_calls": [{"index": 0, "type": "function", "id": "call_only",
-                     "function": {"name": "subagent", "arguments": json.dumps(args)}}]}
-            finish = "tool_calls"
+        call = None
+        if name == "lead" and not review and req.get("tools"):
+            step = sum(len(m.get("tool_calls") or []) for m in req["messages"] if m["role"] == "assistant")
+            if step == 0:
+                assert "fixture-request" in sent and "At most 4 concurrent children" in sent
+                assert "work_contract" in [t["function"]["name"] for t in req["tools"]]
+                call = "work_contract", {"action": "create", "objective": "Fixture", "tasks": ["Map callers"]}
+            elif step == 1:  # T1 is still pending: delegating it starts it.
+                call = "subagent", {"agent": "scout", "description": "T1: Map callers", "prompt": "fixture-mission"}
+            elif "fixture-result" in sent:
+                assert "At most 4 concurrent children" in sent
         if name == "third":
-            assert "fixture-mission" in json.dumps(req["messages"])
+            assert "fixture-mission" in sent
+            results = sum(m["role"] == "tool" for m in req["messages"])
+            if results == 0:
+                # A step keeps the plugin instance it started with, so rebuild the location and end this step
+                # with a call a child may not make: the report then runs on the new instance.
+                cli("api", "post", "/api/location/reload")
+                call = "work_contract", {"action": "read"}
+            elif results == 1:
+                call = "work_contract", {"action": "report", "task": "T1", "evidence": "fixture-evidence"}
+            else:
+                assert "1 reported" in sent, sent[-400:]
+        if call:
+            delta = {"role": "assistant", "tool_calls": [{"index": 0, "type": "function", "id": f"call_{len(calls)}",
+                     "function": {"name": call[0], "arguments": json.dumps(call[1])}}]}
+            finish = "tool_calls"
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream" if req.get("stream") else "application/json")
         self.end_headers()
@@ -56,7 +75,7 @@ class Fixture(BaseHTTPRequestHandler):
         else:
             self.wfile.write(json.dumps({**base, "object": "chat.completion",
                 "choices": [{"index": 0, "message": delta, "finish_reason": finish}]}).encode())
-        if name == "lead" and review and "fixture-result" in json.dumps(req["messages"]):
+        if name == "lead" and review and "fixture-result" in sent:
             finished.set()
 
 
@@ -118,11 +137,12 @@ with tempfile.TemporaryDirectory() as temp, ThreadingHTTPServer(("127.0.0.1", 0)
         model = {"providerID": "lead", "id": "demo", "variant": "medium"}
         session = api("/api/session", {"title": "Arch fixture", "agent": "arch", "model": model})["id"]
         api(f"/api/session/{session}/command", {"name": "goal", "text": "fixture-request"})
-        assert finished.wait(15), calls
+        assert finished.wait(40), calls
         info = api(f"/api/session/{session}")
         assert info["agent"] == "arch" and info["model"] == model
-        assert [name for name in calls if name != "lead"] == providers[1:], calls
-        print("OK: Architect + /goal → one Scout → 429 → 503 → success → goal review; primary model preserved:", calls)
+        assert [name for name in calls if name != "lead"] == ["first", "second", "third", "third", "third"], calls
+        print("OK: Architect + /goal → contract → pending task to one Scout → 429 → 503 → reload → report → "
+              "goal review; primary model preserved:", calls)
     finally:
         server.shutdown()
         cli("service", "stop")

@@ -11,6 +11,8 @@ const trackedRole = agent => agent === "arch" || Object.hasOwn(routes, agent);
 
 export async function setup(ctx, quota, status) {
   const record = ctx.options?.telemetry === true ? recorder() : null;
+  // Children one Arch session may run at once; the maxChildren plugin option overrides it.
+  const limit = Number.isInteger(ctx.options?.maxChildren) && ctx.options.maxChildren > 0 ? ctx.options.maxChildren : 4;
   const cooldown = new Map();
   const children = new Map();
   const pending = new Map();
@@ -19,6 +21,25 @@ export async function setup(ctx, quota, status) {
   const work = contracts(ctx, (sessionID, label) => {
     void rpc.events.emit("changed", { sessionID, label }).catch(() => {});
   }, children);
+  // Assignments are stored too: a reload or restart rebuilds this instance while its children keep running.
+  const key = id => `child:${work.scope}:${id}`;
+  const save = (id, job) => void ctx.storage.set(key(id), job).catch(() => {});
+  const drop = id => {
+    children.delete(id);
+    void ctx.storage.remove(key(id)).catch(() => {});
+  };
+  let after;
+  do {
+    const page = await ctx.storage.scan({ prefix: key(""), after, limit: 50 });
+    for (const entry of page.entries) {
+      const sessionID = entry.key.slice(key("").length);
+      const time = (await ctx.session.get({ sessionID }).catch(() => undefined))?.time;
+      // A child that went idle while no instance was listening is done.
+      if (time && time.busy > (time.idle ?? 0)) children.set(sessionID, entry.value);
+      else await ctx.storage.remove(entry.key);
+    }
+    after = page.next;
+  } while (after);
   const rpc = await ctx.rpc.register(status, {
     progress: async ({ sessionID }) => ({ label: progress(await work.current(sessionID)) }),
   });
@@ -37,13 +58,21 @@ export async function setup(ctx, quota, status) {
 
   await ctx.tool.hook("execute.before", async event => {
     const child = children.get(event.sessionID);
-    if (child) child.startedWork = true;
+    if (child && !child.startedWork) {
+      child.startedWork = true;
+      save(event.sessionID, child);
+    }
     if (event.tool !== "subagent" || event.agent !== "arch") return;
     const { input, sessionID } = event;
     if (!Object.hasOwn(routes, input.agent)) throw new Error("Unsupported Architect role.");
-    if (children.has(input.sessionID)) throw new Error("Wait for this assignment to finish.");
+    const running = children.get(input.sessionID);
+    if (running) {
+      // A follow-up joins the child's current run: it keeps its slot, model and assignment.
+      if (running.parent !== sessionID || running.role !== input.agent) throw new Error("A follow-up must come from the child's parent and keep its role.");
+      return;
+    }
     const busy = [...children.values(), ...pending.values()].filter(job => job.parent === sessionID);
-    if (busy.length >= 3 || (input.agent === "scout" && busy.some(job => job.role === "scout"))) {
+    if (busy.length >= limit || (input.agent === "scout" && busy.some(job => job.role === "scout"))) {
       throw new Error("Wait for the current Architect jobs to finish.");
     }
     const job = { parent: sessionID, role: input.agent, pinned: !!input.model, tried: [] };
@@ -53,8 +82,11 @@ export async function setup(ctx, quota, status) {
       if (workItem && !workItem.done && !workItem.archived) {
         job.task = input.description.match(/^(T\d+)\b/)?.[1];
         job.contract = workItem.id;
-        if (!workItem.tasks.some(t => t.id === job.task && t.state === "running") ||
-            busy.some(other => other.task === job.task)) throw new Error("Start a distinct task, then prefix description with its ID, e.g. T1: Map callers.");
+        const state = workItem.tasks.find(t => t.id === job.task)?.state;
+        if (!["pending", "running"].includes(state)) throw new Error("With a contract, prefix description with a pending or running task ID, e.g. T1: Map callers. Start a blocked or reported task again first.");
+        if (busy.some(other => other.task === job.task)) throw new Error(`${job.task} already has a child. Follow up with its sessionID.`);
+        // Delegating a pending task starts it. Later states need an explicit start, which drops their evidence.
+        if (state === "pending") await work.tool.execute({ action: "start", task: job.task }, event);
         input.prompt = `Assigned work_contract task ${job.task}. Report or block this task with evidence.\n${input.prompt}`;
       }
       if (input.agent === "advisor") {
@@ -75,8 +107,10 @@ export async function setup(ctx, quota, status) {
     if (!job) return;
     pending.delete(event.id);
     const id = event.result?.metadata?.sessionID ?? event.result?.output?.sessionID;
-    if (id) children.set(id, job);
-    else if (unavailable(event.error)) cooldown.set(exhausted(event.error) ? job.name.split("/")[0] : job.name, Date.now() + 60000);
+    if (id) {
+      children.set(id, job);
+      save(id, job);
+    } else if (unavailable(event.error)) cooldown.set(exhausted(event.error) ? job.name.split("/")[0] : job.name, Date.now() + 60000);
   });
   await ctx.session.hook("retry", async event => {
     const { sessionID, error, model } = event;
@@ -111,6 +145,7 @@ export async function setup(ctx, quota, status) {
       if (children.get(sessionID) !== job || settled()) return;
       await ctx.session.switchModel({ sessionID, model: next.model });
       job.name = next.ref.split("#")[0];
+      if (children.get(sessionID) === job) save(sessionID, job);
       event.decision = { retry: true, delay: 0 };
     } catch {
       // No usable alternative: retain the original provider failure.
@@ -118,6 +153,15 @@ export async function setup(ctx, quota, status) {
   });
 
   await ctx.session.hook("context", event => {
+    if (event.agent === "arch") {
+      // The limit is configurable, so Arch learns it here instead of from a number fixed in its prompt.
+      const text = `At most ${limit} concurrent children, one scout per question.`;
+      event.system.push({ type: "text", text });
+      // Claude Agent took its copy of the system prompt before local hooks ran.
+      if (event.model?.providerID === "claude-agent" && typeof event.options?.claudeCodeInstructions === "string") {
+        event.options.claudeCodeInstructions += `\n\n${text}`;
+      }
+    }
     if (record && trackedRole(event.agent)) tracked.add(event.sessionID);
   });
   await ctx.session.hook("compaction", async event => {
@@ -145,7 +189,8 @@ export async function setup(ctx, quota, status) {
         if (step && tracked.has(sessionID)) void record(sessionID, step, data.tokens).catch(() => {});
       } else {
         if (job && unavailable(data.error)) cooldown.set(exhausted(data.error) ? job.name.split("/")[0] : job.name, Date.now() + (data.error.retryAfterMs || 60000));
-        children.delete(sessionID);
+        // A stopping server resumes its running sessions on the next start: their assignments must wait for them.
+        if (job && data.reason !== "shutdown") drop(sessionID);
         tracked.delete(sessionID);
         for (const [key, step] of steps) if (step.sessionID === sessionID) steps.delete(key);
       }
