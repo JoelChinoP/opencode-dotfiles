@@ -52,9 +52,14 @@ for action, resource, effect in (
 ):
     assert {"action": action, "resource": resource, "effect": effect} in rules
 expected_skills = {"document-files", "presentation-slides", "diagram-design", "frontend-design", "modern-web-guidance", "playwright-cli", "skill-governance"}
-for skill_id in (*expected_skills, "opencode", "report", "ponytail", "ponytail-review", "ponytail-audit", "ponytail-debt", "ponytail-gain", "ponytail-help"):
-    assert {"action": "skill", "resource": skill_id, "effect": "allow"} in rules
-assert {"action": "skill", "resource": "*", "effect": "ask"} in rules
+skill_rules = [rule for rule in rules if rule["action"] == "skill"]
+assert skill_rules[0] == {"action": "skill", "resource": "*", "effect": "deny"}
+mcp_skills = {"context7:context7-mcp", "browse:browse"}
+allowed_skills = expected_skills | mcp_skills | {f"{name}@sha256:*" for name in mcp_skills} | {
+    "opencode", "report", "ponytail", "ponytail-review", "ponytail-audit", "ponytail-debt", "ponytail-gain", "ponytail-help",
+}
+for skill_id in allowed_skills:
+    assert {"action": "skill", "resource": skill_id, "effect": "allow"} in skill_rules, skill_id
 assert "./plugins/engram" in config["plugins"]
 assert "./plugins/ponytail-session" in config["plugins"]
 assert not any(isinstance(p, str) and p.startswith("@dietrichgebert/ponytail") for p in config["plugins"])

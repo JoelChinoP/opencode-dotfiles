@@ -235,7 +235,11 @@ for (const [action, resource, expected] of [
   ["shell", "rm -rf example", "ask"], ["shell", "rm -fr example", "ask"],
   ["shell", "sudo", "deny"],
   ["shell", "sudo pacman -S paquete", "deny"], ["subagent", "general", "allow"],
-  ["skill", "unknown-skill", "ask"], ["skill", "context7-mcp", "deny"],
+  ["skill", "unknown-skill", "deny"], ["skill", "context7-mcp", "deny"], ["skill", "browse", "deny"],
+  ["skill", "context7:other", "deny"], ["skill", "browse:other@sha256:abc", "deny"],
+  ...["context7:context7-mcp", "browse:browse"].flatMap(id => [
+    ["skill", id, "allow"], ["skill", `${id}@sha256:abc`, "allow"], ["skill", `${id}-copy`, "deny"],
+  ]),
   ["skill", "opencode", "allow"], ["skill", "report", "allow"],
   ["skill", "document-files", "allow"], ["skill", "frontend-design", "allow"],
   ["skill", "modern-web-guidance", "allow"], ["skill", "pdf", "deny"],

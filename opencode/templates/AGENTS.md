@@ -12,6 +12,10 @@
   usa un bloque `image-preview` con la ruta y el enlace debajo. Usa `read` solo si necesitas inspeccionar la imagen.
   Para varias imágenes juntas, usa un solo bloque con una ruta por línea.
 - Distingue consultas y planes de cambios solicitados. Preserva el trabajo previo.
+- Reutiliza las skills globales cuando sea posible.
+- Para skills específicas del proyecto, usa `.opencode/skills/`
+  y autorízalas por ID en el `opencode.jsonc` local.
+- Evita duplicados, permisos comodín y cambios globales para necesidades locales.
 - Antes de `git push`, `git reset --hard` o cualquier borrado recursivo
   forzado, pregunta en el chat por el comando, destino y consecuencias
   concretos. Espera un sí explícito para esa operación, incluso con

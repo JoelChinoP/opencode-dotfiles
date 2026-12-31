@@ -284,16 +284,17 @@ el uso normal de la TUI por SSH.
   consultan el uso de Codex y de Claude Code solo cuando los pulsas, y Claude Code
   también se lee de sus propios turnos. Esa lectura aún no se ha probado con
   cuentas reales. Para retirarlo, borra la entrada y la carpeta.
-- `document-files`, `presentation-slides`, `diagram-design`, `frontend-design` y
-  `playwright-cli` se anuncian cuando son
-  pertinentes. `skill-governance` queda disponible para carga explícita, pero
+- `document-files`, `presentation-slides`, `diagram-design`, `frontend-design`,
+  `modern-web-guidance` y `playwright-cli` se anuncian cuando son pertinentes.
+  `skill-governance` queda disponible para carga explícita, pero
   `opencode/autoinvoke: false` la omite del catálogo del modelo.
-- La política de skills pregunta (`ask`) antes de cargar IDs no listados, como los
-  de un proyecto, deniega por ID las copias globales conocidas y permite las
-  integradas `opencode`/`report`, las seis fijadas y las seis de Ponytail. Los
-  permisos no distinguen carpetas: un proyecto que reutilice un ID denegado, como
-  `pdf` o `docs`, debe permitirlo en su configuración. Con `autoaccept`, `ask` no
-  sirve de barrera.
+- La regla inicial `skill: * → deny` bloquea IDs desconocidos incluso con `autoaccept`.
+  Se permiten `opencode`, `report`, las siete skills fijadas, las seis de Ponytail
+  y dos skills MCP: `context7:context7-mcp` y `browse:browse` (si Browse está activo).
+  OpenCode comprueba tanto el ID MCP como `ID@sha256:<hash>`. Las dos excepciones
+  `@sha256:*` autorizan futuras versiones de esas skills sin preguntar.
+  Los permisos se aplican por ID, sin distinguir carpetas. Revisa la procedencia
+  si un proyecto reutiliza el ID de una skill permitida.
 - `playwright-cli` usa perfiles en memoria por defecto. No adjuntes el navegador
   personal ni uses persistencia/estado de autenticación salvo necesidad expresa;
   cierra la sesión al terminar.
@@ -302,15 +303,17 @@ el uso normal de la TUI por SSH.
 
 La plantilla usa `session.permissions: prompt` en `cli.json`. Al reinstalar
 se conserva `autoaccept` si ya estaba activo en ese archivo. `Ctrl+P` permite
-cambiar el modo de la TUI, pero ese ajuste es global, no por proyecto, y solo
-responde las solicitudes de la sesión que la TUI tiene abierta. Las reglas
-globales solicitan permiso para formas directas de `git push`, `git reset --hard`
+cambiar el modo global de la TUI. `autoaccept` responde una vez a cada solicitud
+ordinaria de la sesión visible y sus descendientes. Otra sesión puede volver a
+solicitar el mismo permiso; las confirmaciones obligatorias siguen siendo manuales.
+Las reglas globales solicitan permiso para formas directas de `git push`, `git reset --hard`
 y `rm -rf`/`rm -fr`; `sudo` sigue denegado. Con `autoaccept` la CLI acepta
 esas solicitudes automáticamente: la confirmación en el chat indicada en
 `AGENTS.md` es una instrucción al agente, no una barrera técnica. Los bloqueos
 de lectura y edición de credenciales no aíslan comandos de shell.
-Un proyecto puede volver a pedirla con reglas propias en su `opencode.jsonc`: se
-añaden después de las globales y gana la última regla que coincide.
+Para habilitar una skill concreta de un proyecto, añade una regla `skill` con
+su ID y efecto `allow` en el `opencode.jsonc` del proyecto. Sus reglas se añaden
+después de las globales y gana la última que coincide.
 
 ### Ponytail y PONYTAIL_DEFAULT_MODE
 
@@ -410,9 +413,8 @@ checkout, que debe permanecer en su ubicación. Para retirarlo:
 herdr plugin unlink opencode-dotfiles.file-links
 ```
 
-Las skills integradas `opencode` y `report` continúan permitidas. Las copias que
-existan en `~/.claude/skills` o `~/.agents/skills` siguen en disco. Las
-conocidas se deniegan por ID; una nueva se anuncia y pide permiso al cargarse.
+El instalador conserva las copias de `~/.claude/skills` y `~/.agents/skills`.
+El ID local `context7-mcp` queda bloqueado aunque `context7:context7-mcp` esté permitido.
 
 ## 4. Comprobar
 

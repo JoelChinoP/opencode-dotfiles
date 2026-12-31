@@ -111,9 +111,10 @@ VS Code estable para Linux (`Code/User/globalStorage/storage.json`).
   aceleración y navegación de páginas con `<leader>k` / `<leader>j`.
 - `gpt-image-2` queda declarado como modelo de imagen de OpenAI para
   `experimental.image_generate`; no compacta ni tiene límites de contexto.
-- Las skills integradas permitidas, las administradas y las seis de Ponytail se cargan sin preguntar;
-  las demás, incluidas las de proyecto, se anuncian y piden permiso al cargarse (`ask`).
-  Las copias globales de compatibilidad conocidas se deniegan por ID.
+- Las skills integradas permitidas, las administradas y las seis de Ponytail se cargan sin preguntar.
+  También se autorizan `context7:context7-mcp` y `browse:browse` con sus actualizaciones.
+  Los demás IDs se deniegan por defecto, incluso con `autoaccept`. Para habilitar una skill
+  de proyecto, permite su ID en el `opencode.jsonc` del proyecto.
 - Se prioriza código fuente; leer dependencias y artefactos requiere confirmación.
   La búsqueda se acota por instrucciones, no mediante `watcher.ignore`.
 - Engram: el agente busca antecedentes y guarda decisiones o soluciones duraderas

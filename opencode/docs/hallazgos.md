@@ -55,8 +55,8 @@ Se conserva `$schema` por integración del editor.
   no son necesarios para los tres MCP de este alcance.
 - Cuatro skills administradas: `document-files` local, `frontend-design`
   vendorizada, `playwright-cli` adaptada y `skill-governance` de invocación
-  explícita. El resto de IDs pide permiso (`ask`), salvo las
-  copias globales denegadas por ID.
+  explícita. La [política actual](../arch/README.md#permisos-por-proyecto)
+  deniega por defecto los IDs desconocidos.
 - Playwright usa CLI fijada y Chromium del sistema, no browser MCP. Se mantienen
   fuera GitHub MCP, cachés personalizadas, embeddings, router y gestor de presupuestos.
 

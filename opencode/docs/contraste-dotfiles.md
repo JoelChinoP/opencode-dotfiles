@@ -47,9 +47,8 @@ código normal y una lista corta de comandos Git permitidos. Los intérpretes,
 scripts de paquetes, escrituras Git y otros comandos piden autorización. `sudo`
 y lectura/edición de `~/.ssh/*` están denegados. `subagent: ask` controla la
 delegación. Se conservan los defaults V2 de `.env` y directorios externos.
-Las skills integradas permitidas y las administradas se cargan sin preguntar;
-otros IDs, incluidos los de proyecto, usan `ask`. Las copias globales conocidas
-en ubicaciones de compatibilidad se deniegan por ID.
+La [política de skills vigente](../arch/README.md#permisos-por-proyecto) deniega por
+defecto los IDs desconocidos. Context7 y Browse tienen excepciones por ID MCP y versión.
 
 Comandos de shell permitidos por la plantilla:
 
