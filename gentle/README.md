@@ -100,7 +100,7 @@ Se requieren Python **3.11+**, Node **22.19.0+**, npm, Git, curl, ripgrep y una
 shell Bash/Zsh. En Arch, si faltan dependencias, el paso de sistema es:
 
 ```sh
-sudo pacman -Syu --needed python nodejs npm git curl ripgrep
+sudo pacman -Syu --needed python nodejs npm git curl ripgrep ast-grep fd
 ```
 
 Comprobar versiones:

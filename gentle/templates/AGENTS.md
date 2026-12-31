@@ -11,6 +11,8 @@
   dependencias que no resuelvan el problema solicitado.
 - Busca primero en código, tests y manifiestos. Acota rutas y resultados y respeta
   .gitignore. No recorras dependencias, builds ni lockfiles completos sin necesidad.
+- Usa ripgrep (`rg`) por defecto para buscar texto. Si están disponibles,
+  usa `ast-grep` para patrones de código y `fd` para localizar archivos por nombre.
 - Delega trabajo acotado con objetivo, archivos permitidos, contexto relevante,
   criterios de aceptación y comandos exactos de verificación. Reutiliza hallazgos.
 - Hasta cuatro subagentes simultáneos es un techo, no un objetivo. Mantén un único

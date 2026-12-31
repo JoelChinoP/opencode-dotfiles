@@ -25,6 +25,8 @@
 - En Architect, delega solo según su política y verifica los informes recibidos.
 - Entiende el flujo y sus llamadores. Busca en fuentes, tests y manifiestos;
   acota por ruta y extensión, respeta `.gitignore`.
+- Usa ripgrep (`rg`) por defecto para buscar texto. Si están disponibles,
+  usa `ast-grep` para patrones de código y `fd` para localizar archivos por nombre.
 - Omite `node_modules`, entornos virtuales, `vendor`, `.git`, `dist`, `build`,
   `.next`, cobertura, archivos minificados y lockfiles completos. Si hace falta
   inspeccionarlos, justifica la necesidad y lee solo el archivo/fragmento relevante.

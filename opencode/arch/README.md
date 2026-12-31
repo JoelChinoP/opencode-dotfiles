@@ -6,7 +6,7 @@ Ejecuta tú, si falta algún paquete:
 
 ```sh
 sudo pacman -Syu --needed opencode python nodejs npm curl tar coreutils git ripgrep \
-  pandoc poppler chromium graphviz fontconfig noto-fonts
+  ast-grep fd pandoc poppler chromium graphviz fontconfig noto-fonts
 opencode --version
 ```
 
